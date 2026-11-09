@@ -69,6 +69,7 @@ export function splitTextForSpeech(text, maxChunkLen = 200) {
 function startKeepAlive() {
   stopKeepAlive();
   keepAliveTimer = setInterval(() => {
+    if (state.ttsStatus === 'paused') return;
     if ('speechSynthesis' in window && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
       window.speechSynthesis.pause();
       window.speechSynthesis.resume();
@@ -162,28 +163,127 @@ export function populateVoices() {
   }
 }
 
-export function updateBubbleHighlight() {
+let activeSession = null;
+
+export function getActiveSession() {
+  return activeSession;
+}
+
+export function updatePlaybackUI() {
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
   const bubbles = document.querySelectorAll('.chat-bubble');
   bubbles.forEach((b) => {
-    if (state.speakingMessageId && b.dataset.id === state.speakingMessageId) {
+    const isThisBubbleActive = Boolean(state.speakingMessageId && b.dataset && b.dataset.id === state.speakingMessageId);
+    const listenBtn = typeof b.querySelector === 'function' ? b.querySelector('.btn-listen') : null;
+
+    if (isThisBubbleActive) {
       b.classList.add('speaking-active');
+      if (state.ttsStatus === 'paused') {
+        b.classList.add('paused');
+      } else {
+        b.classList.remove('paused');
+      }
+
+      if (listenBtn) {
+        const textEl = typeof b.querySelector === 'function' ? b.querySelector('.bubble-text') : null;
+        const snippet = (textEl && textEl.textContent ? textEl.textContent : '').slice(0, 30);
+        if (state.ttsStatus === 'speaking') {
+          listenBtn.textContent = '⏸ Pausar';
+          if (typeof listenBtn.setAttribute === 'function') {
+            listenBtn.setAttribute('aria-label', `Pausar lectura de: ${snippet}`);
+          }
+        } else if (state.ttsStatus === 'paused') {
+          listenBtn.textContent = '▶ Continuar';
+          if (typeof listenBtn.setAttribute === 'function') {
+            listenBtn.setAttribute('aria-label', `Continuar lectura de: ${snippet}`);
+          }
+        } else {
+          listenBtn.textContent = '🔊 Escuchar';
+          if (typeof listenBtn.setAttribute === 'function') {
+            listenBtn.setAttribute('aria-label', `Escuchar mensaje: ${snippet}`);
+          }
+        }
+      }
     } else {
       b.classList.remove('speaking-active');
+      b.classList.remove('paused');
+      if (listenBtn) {
+        const textEl = typeof b.querySelector === 'function' ? b.querySelector('.bubble-text') : null;
+        const snippet = (textEl && textEl.textContent ? textEl.textContent : '').slice(0, 30);
+        listenBtn.textContent = '🔊 Escuchar';
+        if (typeof listenBtn.setAttribute === 'function') {
+          listenBtn.setAttribute('aria-label', `Escuchar mensaje: ${snippet}`);
+        }
+      }
     }
   });
 }
 
+export const updateBubbleHighlight = updatePlaybackUI;
+
 export function stopSpeaking() {
   currentUtteranceId++;
   stopKeepAlive();
+  if (activeSession) {
+    activeSession.isPausingMobile = false;
+    activeSession = null;
+  }
   if ('speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
     } catch (_) {}
   }
   state.speakingMessageId = null;
-  updateBubbleHighlight();
+  state.ttsStatus = 'idle';
+  updatePlaybackUI();
+}
+
+export function pauseSpeaking() {
+  if (state.ttsStatus !== 'speaking' || !activeSession) return;
+
+  stopKeepAlive();
+  state.ttsStatus = 'paused';
+
+  if (activeSession.isMobile) {
+    activeSession.isPausingMobile = true;
+    activeSession.pausedChunkIndex = activeSession.playingChunkIndex;
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+    }
+  } else {
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.pause();
+      } catch (_) {}
+    }
+  }
+
+  updatePlaybackUI();
+}
+
+export function resumeSpeaking() {
+  if (state.ttsStatus !== 'paused' || !activeSession) return;
+
+  state.ttsStatus = 'speaking';
+
+  if (activeSession.isMobile) {
+    activeSession.isPausingMobile = false;
+    activeSession.chunkIndex = activeSession.pausedChunkIndex;
+    if (typeof activeSession.speakNextChunk === 'function') {
+      activeSession.speakNextChunk();
+    }
+  } else {
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.resume();
+      } catch (_) {}
+    }
+    startKeepAlive();
+  }
+
+  updatePlaybackUI();
 }
 
 export function speakText(text, messageId = null) {
@@ -191,7 +291,7 @@ export function speakText(text, messageId = null) {
   const clean = (text || '').trim();
   if (!clean) return;
 
-  // Llama a cancel() antes de cada lectura para que no se superpongan
+  // Llama a cancel() y detiene cualquier lectura o pausa anterior
   stopSpeaking();
 
   currentUtteranceId++;
@@ -218,70 +318,99 @@ export function speakText(text, messageId = null) {
   }
 
   state.speakingMessageId = messageId;
-  updateBubbleHighlight();
+  state.ttsStatus = 'speaking';
+  updatePlaybackUI();
 
   const isMobile = isMobileDevice();
   const chunks = isMobile ? splitTextForSpeech(clean, 200) : [clean];
-  let chunkIndex = 0;
+
+  activeSession = {
+    utteranceId,
+    messageId,
+    isMobile,
+    chunks,
+    chunkIndex: 0,
+    playingChunkIndex: 0,
+    pausedChunkIndex: 0,
+    selectedVoice,
+    rate: Number(state.settings.rate) || 1.0,
+    lang: selectedVoice?.lang || state.settings.dictationLang || 'es-ES',
+    isPausingMobile: false
+  };
 
   function speakNextChunk() {
-    if (utteranceId !== currentUtteranceId) return;
+    if (!activeSession || activeSession.utteranceId !== currentUtteranceId) return;
 
-    if (chunkIndex >= chunks.length) {
+    if (activeSession.chunkIndex >= activeSession.chunks.length) {
       stopKeepAlive();
       if (state.speakingMessageId === messageId) {
         state.speakingMessageId = null;
-        updateBubbleHighlight();
+        state.ttsStatus = 'idle';
       }
+      activeSession = null;
+      updatePlaybackUI();
       return;
     }
 
-    const currentChunk = chunks[chunkIndex++];
+    const currentIdx = activeSession.chunkIndex;
+    activeSession.playingChunkIndex = currentIdx;
+    const currentChunk = activeSession.chunks[activeSession.chunkIndex++];
     const utter = new SpeechSynthesisUtterance(currentChunk);
 
-    if (selectedVoice) {
-      utter.voice = selectedVoice;
-      utter.lang = selectedVoice.lang || 'es-ES';
+    if (activeSession.selectedVoice) {
+      utter.voice = activeSession.selectedVoice;
+      utter.lang = activeSession.selectedVoice.lang || 'es-ES';
     } else {
-      utter.lang = state.settings.dictationLang || 'es-ES';
+      utter.lang = activeSession.lang;
     }
 
-    utter.rate = Number(state.settings.rate) || 1.0;
+    utter.rate = activeSession.rate;
 
     utter.onstart = () => {
-      if (utteranceId !== currentUtteranceId) return;
+      if (!activeSession || activeSession.utteranceId !== currentUtteranceId) return;
       if (!isMobile) {
         startKeepAlive();
       }
-      updateBubbleHighlight();
+      updatePlaybackUI();
     };
 
     utter.onend = () => {
-      if (utteranceId !== currentUtteranceId) return;
+      if (!activeSession || activeSession.utteranceId !== currentUtteranceId) return;
+      if (activeSession.isPausingMobile) {
+        return;
+      }
       speakNextChunk();
     };
 
     utter.onerror = () => {
-      if (utteranceId !== currentUtteranceId) return;
+      if (!activeSession || activeSession.utteranceId !== currentUtteranceId) return;
+      if (activeSession.isPausingMobile) {
+        return;
+      }
       stopKeepAlive();
       if (state.speakingMessageId === messageId) {
         state.speakingMessageId = null;
-        updateBubbleHighlight();
+        state.ttsStatus = 'idle';
       }
+      activeSession = null;
+      updatePlaybackUI();
     };
 
     try {
       window.speechSynthesis.speak(utter);
     } catch (err) {
       console.warn('[TTS] Error al reproducir audio:', err);
-      if (utteranceId === currentUtteranceId) {
+      if (activeSession && activeSession.utteranceId === currentUtteranceId) {
         stopKeepAlive();
         state.speakingMessageId = null;
-        updateBubbleHighlight();
+        state.ttsStatus = 'idle';
+        activeSession = null;
+        updatePlaybackUI();
       }
     }
   }
 
+  activeSession.speakNextChunk = speakNextChunk;
   speakNextChunk();
 }
 

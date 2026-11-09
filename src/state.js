@@ -5,6 +5,7 @@ export const state = {
   settings: { ...DEFAULT_SETTINGS },
   isDictating: false,
   speakingMessageId: null,
+  ttsStatus: 'idle',
   interimTranscript: '',
   voices: []
 };

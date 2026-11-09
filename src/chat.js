@@ -1,7 +1,7 @@
 import { state, el } from './state.js';
 import { saveMessages, clearMessagesStorage, MAX_MESSAGES } from './storage.js';
 import { uid, formatTime } from './utils.js';
-import { speakText, stopSpeaking } from './tts.js';
+import { speakText, stopSpeaking, pauseSpeaking, resumeSpeaking } from './tts.js';
 
 let statusTimeout = null;
 
@@ -109,8 +109,12 @@ export function renderChatThread() {
     bubble.className = `chat-bubble ${msg.kind === 'dict' ? 'chat-bubble-dict' : 'chat-bubble-tts'}`;
     bubble.dataset.id = msg.id;
 
-    if (state.speakingMessageId === msg.id) {
+    const isThisActive = Boolean(state.speakingMessageId && state.speakingMessageId === msg.id);
+    if (isThisActive) {
       bubble.classList.add('speaking-active');
+      if (state.ttsStatus === 'paused') {
+        bubble.classList.add('paused');
+      }
     }
 
     // Texto con textContent para prevención de XSS
@@ -135,18 +139,38 @@ export function renderChatThread() {
     metaDiv.appendChild(timeSpan);
     bubble.appendChild(metaDiv);
 
-    // Acciones: Escuchar, Copiar, Borrar
+    // Acciones: Escuchar (o Pausar/Continuar), Copiar, Borrar
     const actionsDiv = document.createElement('div');
     actionsDiv.className = 'bubble-actions';
 
-    // 1. Escuchar
+    // 1. Escuchar / Pausar / Continuar
     const listenBtn = document.createElement('button');
     listenBtn.type = 'button';
     listenBtn.className = 'bubble-action-btn btn-listen';
-    listenBtn.setAttribute('aria-label', `Escuchar mensaje: ${msg.text.slice(0, 30)}`);
-    listenBtn.textContent = '🔊 Escuchar';
+    const snippet = msg.text.slice(0, 30);
+    if (isThisActive && state.ttsStatus === 'speaking') {
+      listenBtn.textContent = '⏸ Pausar';
+      listenBtn.setAttribute('aria-label', `Pausar lectura de: ${snippet}`);
+    } else if (isThisActive && state.ttsStatus === 'paused') {
+      listenBtn.textContent = '▶ Continuar';
+      listenBtn.setAttribute('aria-label', `Continuar lectura de: ${snippet}`);
+    } else {
+      listenBtn.textContent = '🔊 Escuchar';
+      listenBtn.setAttribute('aria-label', `Escuchar mensaje: ${snippet}`);
+    }
+
     listenBtn.addEventListener('click', () => {
-      speakText(msg.text, msg.id);
+      if (state.speakingMessageId === msg.id) {
+        if (state.ttsStatus === 'speaking') {
+          pauseSpeaking();
+        } else if (state.ttsStatus === 'paused') {
+          resumeSpeaking();
+        } else {
+          speakText(msg.text, msg.id);
+        }
+      } else {
+        speakText(msg.text, msg.id);
+      }
     });
     actionsDiv.appendChild(listenBtn);
 

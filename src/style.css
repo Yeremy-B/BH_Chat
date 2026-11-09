@@ -491,6 +491,13 @@ html, body {
   box-shadow: 0 0 0 2px var(--speaking-border), 0 4px 18px var(--speaking-glow) !important;
 }
 
+/* En pausa: borde resaltado visible pero estático sin animación ni resplandor */
+.chat-bubble.speaking-active.paused {
+  border-color: var(--speaking-border) !important;
+  box-shadow: 0 0 0 2px var(--speaking-border) !important;
+  animation: none !important;
+}
+
 /* Texto de la burbuja */
 .bubble-text {
   font-size: 1rem;

@@ -110,10 +110,13 @@ export function setupUIEvents() {
     el.settingsCloseBtn.addEventListener('click', closeSettingsPanel);
   }
 
-  // Cerrar panel de ajustes con tecla Escape o al hacer clic fuera
+  // Tecla Escape: detiene lectura/pausa y cierra ajustes si está abierto
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && el.settingsPanel && el.settingsPanel.classList.contains('open')) {
-      closeSettingsPanel();
+    if (e.key === 'Escape') {
+      if (el.settingsPanel && el.settingsPanel.classList.contains('open')) {
+        closeSettingsPanel();
+      }
+      stopSpeaking();
     }
   });
 
