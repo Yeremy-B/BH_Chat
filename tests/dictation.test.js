@@ -155,4 +155,54 @@ describe('Módulo de Dictado y Carrera de Sesiones (src/dictation.js)', () => {
     finalizeSession(session2Id);
     assert.equal(state.messages.length, 1);
   });
+
+  test('Evento onresult tardío después de parar y guardar NO vuelve a mostrar burbuja en vivo ni duplica', () => {
+    startDictation();
+    const inst = createdInstances[0];
+
+    // Simular dictado normal
+    inst.onresult({
+      results: [
+        Object.assign([{ transcript: 'hola cómo estás hoy' }], { isFinal: true })
+      ]
+    });
+    assert.equal(state.interimTranscript, 'hola cómo estás hoy');
+
+    // Detener y finalizar la sesión
+    stopDictation();
+    assert.equal(state.messages.length, 1);
+    assert.equal(state.messages[0].text, 'hola cómo estás hoy');
+    assert.equal(state.isDictating, false);
+    assert.equal(globalThis.document.getElementById('liveDictBubble'), null);
+
+    // Llega un evento onresult tardío del navegador después de parar
+    inst.onresult({
+      results: [
+        Object.assign([{ transcript: 'Hola, cómo estás hoy.' }], { isFinal: true })
+      ]
+    });
+
+    // No debe reaparecer la burbuja en vivo ni duplicar mensajes ni ensuciar interimTranscript
+    assert.equal(globalThis.document.getElementById('liveDictBubble'), null);
+    assert.equal(state.messages.length, 1);
+    assert.equal(state.interimTranscript, '');
+  });
+
+  test('Combinación de resultados finales y parciales con distinta puntuación no duplica el texto', () => {
+    startDictation();
+    const inst = createdInstances[0];
+
+    inst.onresult({
+      results: [
+        Object.assign([{ transcript: 'hola como estas' }], { isFinal: true }),
+        Object.assign([{ transcript: 'Hola, cómo estás hoy' }], { isFinal: false })
+      ]
+    });
+
+    assert.equal(state.interimTranscript, 'Hola, cómo estás hoy');
+
+    stopDictation();
+    assert.equal(state.messages.length, 1);
+    assert.equal(state.messages[0].text, 'Hola, cómo estás hoy');
+  });
 });

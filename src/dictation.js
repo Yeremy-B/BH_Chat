@@ -7,10 +7,19 @@ let recognition = null;
 let sessionFinalChunks = [];
 let currentSessionId = 0;
 let sessionSaved = false;
+let isStopping = false;
+let stopFallbackTimer = null;
 
 let SpeechRecognitionClass = typeof window !== 'undefined'
   ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
   : null;
+
+function clearStopFallbackTimer() {
+  if (stopFallbackTimer) {
+    clearTimeout(stopFallbackTimer);
+    stopFallbackTimer = null;
+  }
+}
 
 export function setSpeechRecognitionClass(cls) {
   SpeechRecognitionClass = cls;
@@ -36,7 +45,7 @@ export function updateMicButtonUI() {
     return;
   }
 
-  if (state.isDictating) {
+  if (state.isDictating && !isStopping) {
     el.micBtn.classList.add('recording');
     el.micBtn.setAttribute('aria-label', 'Detener dictado');
     el.micBtn.setAttribute('title', 'Detener dictado');
@@ -62,8 +71,12 @@ export function finalizeSession(sessionId) {
   // Asegurar que el mensaje se guarde una sola vez por sesión
   if (sessionSaved) return;
   sessionSaved = true;
+  isStopping = false;
+  clearStopFallbackTimer();
 
-  const finalText = (state.interimTranscript || stitchSpeechTranscripts(sessionFinalChunks) || '').trim();
+  const stitchedFinals = stitchSpeechTranscripts(sessionFinalChunks);
+  const rawFinal = (state.interimTranscript || stitchedFinals || '').trim();
+  const finalText = rawFinal ? stitchSpeechTranscripts([rawFinal]) : '';
   removeLiveBubble();
 
   if (state.isDictating && finalText) {
@@ -88,34 +101,45 @@ export function startDictation() {
 
   // Detener cualquier reproducción en curso para evitar retroalimentación
   stopSpeaking();
+  clearStopFallbackTimer();
 
+  const prevRecognition = recognition;
   currentSessionId++;
   const sessionId = currentSessionId;
   sessionSaved = false;
+  isStopping = false;
   sessionFinalChunks = [];
   state.interimTranscript = '';
 
-  try {
-    recognition = new SpeechRecognitionClass();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognition.lang = state.settings.dictationLang || 'es-CL';
+  if (prevRecognition) {
+    try {
+      prevRecognition.abort();
+    } catch (_) {}
+  }
 
-    recognition.onstart = () => {
-      if (sessionId !== currentSessionId) return;
+  try {
+    const rec = new SpeechRecognitionClass();
+    recognition = rec;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.lang = state.settings.dictationLang || 'es-CL';
+
+    rec.onstart = () => {
+      if (sessionId !== currentSessionId || sessionSaved) return;
       state.isDictating = true;
       updateMicButtonUI();
       renderLiveBubble('');
       setStatus('Escuchando… habla con naturalidad.');
     };
 
-    recognition.onresult = (event) => {
-      if (sessionId !== currentSessionId) return;
+    rec.onresult = (event) => {
+      // Ignorar resultados tardíos si la sesión ya cambió, ya se guardó o dejó de dictar
+      if (sessionId !== currentSessionId || sessionSaved || !state.isDictating) return;
       if (!event || !event.results) return;
 
       const finalChunks = [];
-      let rawInterim = '';
+      const interimChunks = [];
 
       for (let i = 0; i < event.results.length; ++i) {
         const res = event.results[i];
@@ -126,37 +150,31 @@ export function startDictation() {
         if (res.isFinal) {
           finalChunks.push(transcript);
         } else {
-          rawInterim += (rawInterim ? ' ' : '') + transcript;
+          interimChunks.push(transcript);
         }
       }
 
       sessionFinalChunks = finalChunks;
       const stitchedFinal = stitchSpeechTranscripts(finalChunks);
-      let cleanInterim = cleanSpeechChunk(rawInterim);
+      const stitchedInterim = stitchSpeechTranscripts(interimChunks);
 
-      if (cleanInterim && stitchedFinal) {
-        const finalLower = stitchedFinal.toLowerCase();
-        const interimLower = cleanInterim.toLowerCase();
-        if (finalLower.endsWith(interimLower) || finalLower === interimLower) {
-          cleanInterim = '';
-        } else if (interimLower.startsWith(finalLower)) {
-          cleanInterim = cleanInterim.slice(stitchedFinal.length).trim();
-        }
-      }
-
-      let combined = stitchedFinal;
-      if (cleanInterim) {
-        combined += (combined ? ' ' : '') + cleanInterim;
-      }
+      const combined = stitchedFinal && stitchedInterim
+        ? stitchSpeechTranscripts([stitchedFinal, stitchedInterim])
+        : (stitchedFinal || stitchedInterim);
 
       const deduplicated = deduplicateAdjacentWords(combined);
-      state.interimTranscript = deduplicated;
 
+      // Si el navegador emite un flush vacío al detener, no borrar lo ya transcrito
+      if (!deduplicated && isStopping && state.interimTranscript) {
+        return;
+      }
+
+      state.interimTranscript = deduplicated;
       renderLiveBubble(deduplicated || 'Escuchando…');
     };
 
-    recognition.onerror = (event) => {
-      if (sessionId !== currentSessionId) return;
+    rec.onerror = (event) => {
+      if (sessionId !== currentSessionId || sessionSaved) return;
       const err = event ? event.error : '';
       if (err === 'no-speech') {
         setStatus('No se detectó voz. Vuelve a intentarlo cuando estés listo.');
@@ -172,12 +190,12 @@ export function startDictation() {
       finalizeSession(sessionId);
     };
 
-    recognition.onend = () => {
+    rec.onend = () => {
       if (sessionId !== currentSessionId) return;
       finalizeSession(sessionId);
     };
 
-    recognition.start();
+    rec.start();
   } catch (err) {
     console.warn('[Dictation] Error al iniciar reconocimiento:', err);
     setStatus('No se pudo iniciar el micrófono. Revisa los permisos.', true);
@@ -187,26 +205,38 @@ export function startDictation() {
 
 export function stopDictation(targetSessionId = currentSessionId) {
   if (targetSessionId !== currentSessionId) return;
-  if (!state.isDictating) return;
+  if (!state.isDictating || sessionSaved || isStopping) return;
 
-  if (recognition) {
+  isStopping = true;
+  updateMicButtonUI();
+
+  const activeRec = recognition;
+  if (activeRec) {
     try {
-      recognition.stop();
+      activeRec.stop();
     } catch (_) {
-      try { recognition.abort(); } catch (_) {}
+      try { activeRec.abort(); } catch (_) {}
     }
   }
 
   const sid = targetSessionId;
-  // Respaldo de seguridad si onend no se dispara inmediatamente
-  setTimeout(() => {
-    if (sid === currentSessionId && state.isDictating && !sessionSaved) {
-      finalizeSession(sid);
-    }
-  }, 250);
+  // Respaldo de seguridad si onend no se dispara tras detener el motor de voz
+  if (!sessionSaved && state.isDictating) {
+    clearStopFallbackTimer();
+    stopFallbackTimer = setTimeout(() => {
+      stopFallbackTimer = null;
+      if (sid === currentSessionId && state.isDictating && !sessionSaved) {
+        finalizeSession(sid);
+        if (activeRec) {
+          try { activeRec.abort(); } catch (_) {}
+        }
+      }
+    }, 800);
+  }
 }
 
 export function toggleDictation() {
+  if (isStopping) return;
   if (state.isDictating) {
     stopDictation();
   } else {

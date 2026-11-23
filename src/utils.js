@@ -52,64 +52,147 @@ export function deduplicateAdjacentWords(str) {
   return cleaned.join(' ');
 }
 
-// Ensambla fragmentos reconocidos resolviendo el bug móvil de Android/WebKit
-export function stitchSpeechTranscripts(chunks) {
-  const result = [];
+export function normalizeSpeechWord(word) {
+  return (word || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+}
 
-  for (let chunk of chunks) {
+export function normalizeSpeechText(str) {
+  return cleanSpeechChunk(str)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function speechRichnessScore(str) {
+  if (!str) return 0;
+  let score = 0;
+  if (/[A-ZÁÉÍÓÚÑÜ]/.test(str)) score += 1;
+  if (/[áéíóúñüÁÉÍÓÚÑÜ]/.test(str)) score += 2;
+  if (/[.,;:?!¿¡]/.test(str)) score += 2;
+  return score;
+}
+
+// Colapsa frases consecutivas duplicadas (3+ palabras) emitidas por fallos del motor de voz
+export function deduplicateRepeatedPhrases(str, minPhraseWords = 3) {
+  if (!str) return '';
+  const words = str.split(/\s+/).filter(Boolean);
+  if (words.length < minPhraseWords * 2) return words.join(' ');
+
+  const result = [];
+  for (let i = 0; i < words.length; i++) {
+    result.push(words[i]);
+
+    const maxLen = Math.floor(result.length / 2);
+    for (let len = maxLen; len >= minPhraseWords; len--) {
+      let match = true;
+      for (let j = 0; j < len; j++) {
+        const a = normalizeSpeechWord(result[result.length - 2 * len + j]);
+        const b = normalizeSpeechWord(result[result.length - len + j]);
+        if (!a || !b || a !== b) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        const firstPart = result.slice(result.length - 2 * len, result.length - len);
+        const secondPart = result.slice(result.length - len);
+        if (speechRichnessScore(secondPart.join(' ')) >= speechRichnessScore(firstPart.join(' '))) {
+          result.splice(result.length - 2 * len, len);
+        } else {
+          result.splice(result.length - len, len);
+        }
+        break;
+      }
+    }
+  }
+
+  return result.join(' ');
+}
+
+// Ensambla fragmentos reconocidos resolviendo duplicados acumulativos, tildes/puntuación y traslapes largos
+export function stitchSpeechTranscripts(chunks) {
+  let accumulated = '';
+
+  for (const chunk of chunks) {
     const clean = cleanSpeechChunk(chunk);
     if (!clean) continue;
 
-    if (result.length === 0) {
-      result.push(clean);
+    if (!accumulated) {
+      accumulated = clean;
       continue;
     }
 
-    const prevIndex = result.length - 1;
-    const prev = result[prevIndex];
-    const prevLower = prev.toLowerCase();
-    const cleanLower = clean.toLowerCase();
+    const accNorm = normalizeSpeechText(accumulated);
+    const cleanNorm = normalizeSpeechText(clean);
+    if (!cleanNorm) continue;
 
-    // 1. Fragmento idéntico al anterior emitido dos veces
-    if (prevLower === cleanLower) {
+    // 1. Fragmento idéntico al acumulado (ignorando tildes, mayúsculas y puntuación)
+    if (accNorm === cleanNorm) {
+      if (speechRichnessScore(clean) >= speechRichnessScore(accumulated)) {
+        accumulated = clean;
+      }
       continue;
     }
 
-    // 2. El fragmento anterior ya incluye este texto al final
-    if (prevLower.endsWith(cleanLower)) {
+    // 2. El nuevo fragmento engloba y extiende todo el acumulado (bug acumulativo móvil/Chrome)
+    if (cleanNorm.startsWith(accNorm + ' ')) {
+      accumulated = clean;
       continue;
     }
 
-    // 3. Este fragmento engloba y extiende al anterior (bug acumulativo)
-    if (cleanLower.startsWith(prevLower)) {
-      result[prevIndex] = clean;
-      continue;
-    }
-
-    // 4. Traslape de palabras en el límite entre fragmentos
-    const prevWords = prev.split(/\s+/);
+    // 3. Traslape palabra por palabra (sin tope de 6 palabras e ignorando tildes/puntuación)
+    const accWords = accumulated.split(/\s+/);
     const cleanWords = clean.split(/\s+/);
+    const accNormWords = accWords.map(normalizeSpeechWord);
+    const cleanNormWords = cleanWords.map(normalizeSpeechWord);
+
     let overlapCount = 0;
-    const maxOverlap = Math.min(prevWords.length, cleanWords.length, 6);
+    const maxOverlap = Math.min(accWords.length, cleanWords.length);
 
     for (let k = maxOverlap; k >= 1; k--) {
-      const prevEnd = prevWords.slice(prevWords.length - k).map((w) => w.toLowerCase()).join(' ');
-      const cleanStart = cleanWords.slice(0, k).map((w) => w.toLowerCase()).join(' ');
-      if (prevEnd === cleanStart) {
+      let allMatch = true;
+      for (let j = 0; j < k; j++) {
+        const a = accNormWords[accWords.length - k + j];
+        const b = cleanNormWords[j];
+        if (!a || !b || a !== b) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) {
         overlapCount = k;
         break;
       }
     }
 
     if (overlapCount > 0) {
-      const nonOverlapping = cleanWords.slice(overlapCount).join(' ');
-      if (nonOverlapping) {
-        result[prevIndex] = prev + ' ' + nonOverlapping;
+      const accOverlap = accWords.slice(accWords.length - overlapCount).join(' ');
+      const cleanOverlap = cleanWords.slice(0, overlapCount).join(' ');
+      if (speechRichnessScore(cleanOverlap) >= speechRichnessScore(accOverlap)) {
+        accumulated = accWords.slice(0, accWords.length - overlapCount).concat(cleanWords).join(' ');
+      } else {
+        const nonOverlapping = cleanWords.slice(overlapCount).join(' ');
+        if (nonOverlapping) {
+          accumulated = accumulated + ' ' + nonOverlapping;
+        }
       }
-    } else {
-      result.push(clean);
+      continue;
     }
+
+    // 4. Respaldo si el acumulado ya termina exactamente en este texto normalizado
+    if (accNorm.endsWith(' ' + cleanNorm)) {
+      continue;
+    }
+
+    accumulated = accumulated + ' ' + clean;
   }
 
-  return deduplicateAdjacentWords(result.join(' '));
+  return deduplicateAdjacentWords(deduplicateRepeatedPhrases(accumulated));
 }

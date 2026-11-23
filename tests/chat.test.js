@@ -74,6 +74,37 @@ describe('Módulo de Utilidades de Voz y Texto (src/utils.js)', () => {
     const stitched = stitchSpeechTranscripts(chunks);
     assert.equal(stitched, 'hoy vamos a la playa');
   });
+
+  test('stitchSpeechTranscripts evita duplicados cuando cambian tildes, mayúsculas o puntuación', () => {
+    const chunks = ['hola como estas', 'Hola, cómo estás.'];
+    assert.equal(stitchSpeechTranscripts(chunks), 'Hola, cómo estás.');
+  });
+
+  test('stitchSpeechTranscripts colapsa fragmentos acumulativos sobre múltiples frases previas', () => {
+    const chunks = [
+      'Hola buenos días',
+      'quiero comprar pan',
+      'Hola, buenos días quiero comprar pan y leche.'
+    ];
+    assert.equal(stitchSpeechTranscripts(chunks), 'Hola, buenos días quiero comprar pan y leche.');
+  });
+
+  test('stitchSpeechTranscripts resuelve traslapes de más de 6 palabras sin duplicar', () => {
+    const chunks = [
+      'bueno entonces',
+      'mañana temprano vamos a salir de viaje hacia la playa',
+      'mañana temprano vamos a salir de viaje hacia la playa todos juntos'
+    ];
+    assert.equal(
+      stitchSpeechTranscripts(chunks),
+      'bueno entonces mañana temprano vamos a salir de viaje hacia la playa todos juntos'
+    );
+  });
+
+  test('stitchSpeechTranscripts elimina frases consecutivas repetidas dentro del mismo bloque', () => {
+    const chunks = ['hola como estas Hola, cómo estás.'];
+    assert.equal(stitchSpeechTranscripts(chunks), 'Hola, cómo estás.');
+  });
 });
 
 describe('Módulo de Persistencia Local (src/storage.js)', () => {
