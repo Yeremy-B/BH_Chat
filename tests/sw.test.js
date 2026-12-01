@@ -14,8 +14,8 @@ describe('Service Worker (public/sw.js)', () => {
     assert.match(swSource, /MATCH_OPTS\s*=\s*\{\s*ignoreVary:\s*true\s*\}/);
   });
 
-  test('CACHE_NAME y comentario de versión están actualizados a v3.3.0', () => {
-    assert.match(swSource, /CACHE_NAME\s*=\s*['"]bh-chat-v3\.3\.0['"]/);
-    assert.match(swSource, /\/\/\s*BH Chat Service Worker v3\.3\.0/);
+  test('CACHE_NAME y comentario de versión están actualizados a v3.4.0', () => {
+    assert.match(swSource, /CACHE_NAME\s*=\s*['"]bh-chat-v3\.4\.0['"]/);
+    assert.match(swSource, /\/\/\s*BH Chat Service Worker v3\.4\.0/);
   });
 });
