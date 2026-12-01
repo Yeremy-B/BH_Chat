@@ -18,7 +18,9 @@ export function splitTextForSpeech(text, maxChunkLen = 200) {
   if (!clean) return [];
   if (clean.length <= maxChunkLen) return [clean];
 
-  const sentenceDelim = /([.?!;:\n]+)/g;
+  // Solo corta en signos (. ? ! ; :) si van seguidos de espacio, salto de línea o fin de texto,
+  // o en saltos de línea, para no romper números ("3.500.000", "10:30", "1,5") ni URLs ("www.duoc.cl").
+  const sentenceDelim = /([.?!;:]+)(?=\s|$)|\n+/g;
   const parts = clean.split(sentenceDelim);
   const rawSentences = [];
 
@@ -38,10 +40,16 @@ export function splitTextForSpeech(text, maxChunkLen = 200) {
         chunks.push(current.trim());
         current = '';
       }
-      const words = sentence.split(/\s+/);
+      const words = sentence.split(/\s+/).filter(Boolean);
       let wordChunk = '';
       for (const w of words) {
-        if ((wordChunk + ' ' + w).trim().length <= maxChunkLen) {
+        if (w.length > maxChunkLen) {
+          if (wordChunk) {
+            chunks.push(wordChunk.trim());
+            wordChunk = '';
+          }
+          chunks.push(w);
+        } else if ((wordChunk ? wordChunk + ' ' + w : w).length <= maxChunkLen) {
           wordChunk = (wordChunk ? wordChunk + ' ' : '') + w;
         } else {
           if (wordChunk) chunks.push(wordChunk.trim());

@@ -1,5 +1,5 @@
-// BH Chat Service Worker v3.2.1
-const CACHE_NAME = 'bh-chat-v3.2.1';
+// BH Chat Service Worker v3.3.0
+const CACHE_NAME = 'bh-chat-v3.3.0';
 
 // Los assets precacheados se guardan sin cabecera Origin, pero el CSS/JS del HTML se pide con crossorigin.
 // Con Vary: Origin esas entradas no coincidían y la primera visita sin conexión salía sin estilos.

@@ -18,12 +18,13 @@ Diseñada con filosofía **Local-First**, funciona completamente en el dispositi
 ### 🔊 2. Texto a Voz (Lectura en Voz Alta)
 - **Burbuja de texto a voz (izquierda, blanca con borde)**: Texto redactado en el compositor que se lee en voz alta al enviarse.
 - **Lectura inmediata y resaltado activo**: Al pulsar el botón de envío o presionar Enter, el sintetizador reproduce el texto y la burbuja se resalta con un borde de color mientras suena.
+- **Pausa y reanudación en un toque**: La lectura en voz alta se puede pausar y reanudar desde el mismo botón de la burbuja (*Escuchar* → *Pausar* → *Continuar*), manteniendo el borde resaltado fijo durante la pausa. Pulsar `Escape` detiene la lectura por completo.
 - **Prevención de solapamiento**: Cancela automáticamente cualquier locución previa antes de comenzar una nueva lectura.
 - **Botón dedicado**: Botón redondo naranja de parlante en la barra inferior.
 
 ### 💬 3. Acciones por Mensaje
 Debajo de cada burbuja se muestran su etiqueta, hora (`HH:MM`) y tres acciones directas:
-- **🔊 Escuchar**: Vuelve a reproducir el texto en voz alta (válido tanto para burbujas de texto como de dictados).
+- **🔊 Escuchar / ⏸ Pausar / ▶ Continuar**: Reproduce, pausa o reanuda la lectura en voz alta de la burbuja (válido tanto para burbujas de texto como de dictados).
 - **📋 Copiar**: Copia el texto al portapapeles con confirmación visual interactiva ("✓ Copiado").
 - **🗑️ Borrar**: Elimina el mensaje individual del historial local.
 
@@ -44,7 +45,7 @@ Accede mediante el ícono de deslizadores en la cabecera para configurar:
 
 ### 📱 7. PWA & Modo Offline
 - **Instalable**: Compatible como aplicación de escritorio y móvil en Android e iOS.
-- **Service Worker (`bh-chat-v3.1.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
+- **Service Worker (`bh-chat-v3.3.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
 
 ### 🎨 8. Diseño Editorial y Accesibilidad
 - **Tipografías**: **Bricolage Grotesque** para títulos y **Figtree** para el cuerpo de texto.
@@ -83,7 +84,11 @@ bh-chat/
 ├── scripts/
 │   └── generate-icons.mjs  # Utilidad opcional para rasterizar iconos PNG
 ├── tests/
-│   └── chat.test.js        # Suite de pruebas unitarias (Node.js test runner)
+│   ├── chat.test.js        # Pruebas de utilidades de texto, persistencia y fragmentación TTS
+│   ├── dictation.test.js   # Pruebas de dictado, estado vacío y carreras de sesión
+│   ├── server.test.js      # Pruebas del servidor Express y plugin de precache
+│   ├── sw.test.js          # Pruebas de reglas del Service Worker y versión de caché
+│   └── tts-pause.test.js   # Pruebas de pausa y reanudación TTS en escritorio y móvil
 ├── eslint.config.js        # Configuración de ESLint
 ├── package.json            # Scripts y dependencias del proyecto
 ├── package-lock.json       # Árbol de dependencias bloqueado
@@ -101,8 +106,8 @@ bh-chat/
 
 ### 1. Clonar el repositorio
 ```bash
-git clone https://github.com/Yeremy-B/BITACORA-HABLADA-2.0.git
-cd BITACORA-HABLADA-2.0
+git clone https://github.com/Yeremy-B/BH_Chat.git
+cd BH_Chat
 ```
 
 ### 2. Instalar dependencias

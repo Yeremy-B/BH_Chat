@@ -179,4 +179,43 @@ describe('Módulo de Fragmentación TTS Móvil (src/tts.js)', () => {
     // Debe contener el texto original
     assert.equal(chunks.join(' '), fullText);
   });
+
+  test('splitTextForSpeech nunca corta números (3.500.000, 1,5), horas (10:30) ni webs (www.duoc.cl)', async () => {
+    const { splitTextForSpeech } = await import('../src/tts.js');
+    const text = 'El monto total es 3.500.000 pesos con tasa de 1,5 por ciento. La reunión será a las 10:30 horas en el portal www.duoc.cl para revisar los antecedentes completos.';
+    const chunks = splitTextForSpeech(text, 70);
+
+    assert.ok(chunks.length > 1);
+    const rejoined = chunks.join(' ');
+    assert.ok(rejoined.includes('3.500.000'), 'no debe partir 3.500.000');
+    assert.ok(rejoined.includes('10:30'), 'no debe partir 10:30');
+    assert.ok(rejoined.includes('1,5'), 'no debe partir 1,5');
+    assert.ok(rejoined.includes('www.duoc.cl'), 'no debe partir www.duoc.cl');
+
+    // Verificar que cada token especial aparece íntegro dentro de un único trozo
+    assert.ok(chunks.some(c => c.includes('3.500.000')));
+    assert.ok(chunks.some(c => c.includes('10:30')));
+    assert.ok(chunks.some(c => c.includes('1,5')));
+    assert.ok(chunks.some(c => c.includes('www.duoc.cl')));
+  });
+
+  test('splitTextForSpeech deja en su propio trozo una palabra sola que supera maxChunkLen', async () => {
+    const { splitTextForSpeech } = await import('../src/tts.js');
+    const longUrl = 'https://www.duoc.cl/admision/carreras/ingenieria-en-informatica-vespertino';
+    const text = `Visita ${longUrl} hoy mismo para más información.`;
+    const chunks = splitTextForSpeech(text, 30);
+
+    assert.ok(chunks.includes(longUrl), 'la palabra larga debe quedar íntegra en su propio trozo');
+    assert.equal(chunks.join(' '), text);
+  });
+
+  test('splitTextForSpeech no pierde texto al unir los trozos con signos y saltos de línea', async () => {
+    const { splitTextForSpeech } = await import('../src/tts.js');
+    const text = 'Resumen: el presupuesto es 3.500.000; la hora es 10:30.\nRevisa www.duoc.cl y confirma 1,5 unidades!\n¿Todo listo? Perfecto.';
+    const chunks = splitTextForSpeech(text, 45);
+
+    assert.ok(chunks.length > 2);
+    const normalizedOriginal = text.replace(/\s+/g, ' ').trim();
+    assert.equal(chunks.join(' '), normalizedOriginal);
+  });
 });
