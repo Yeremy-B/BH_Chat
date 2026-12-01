@@ -196,3 +196,59 @@ export function stitchSpeechTranscripts(chunks) {
 
   return deduplicateAdjacentWords(deduplicateRepeatedPhrases(accumulated));
 }
+
+function startOfDay(ts) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * Clave estable del día local de una marca de tiempo (YYYY-MM-DD).
+ */
+export function dayKey(ts) {
+  const d = new Date(ts);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * Etiqueta legible para el separador de día: "Hoy", "Ayer" o la fecha.
+ */
+export function formatDayLabel(ts, now = Date.now()) {
+  if (!ts) return '';
+  const diffDays = Math.round((startOfDay(now) - startOfDay(ts)) / 86400000);
+  if (diffDays === 0) return 'Hoy';
+  if (diffDays === 1) return 'Ayer';
+  const d = new Date(ts);
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  const label = d.toLocaleDateString('es-ES', {
+    weekday: diffDays > 1 && diffDays < 7 ? 'long' : undefined,
+    day: 'numeric',
+    month: 'long',
+    year: sameYear ? undefined : 'numeric'
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/**
+ * Convierte la conversación a texto plano para exportar o compartir.
+ */
+export function conversationToText(messages, now = Date.now()) {
+  if (!Array.isArray(messages) || messages.length === 0) return '';
+  const lines = ['BH Chat — Conversación exportada', ''];
+  let lastDay = null;
+  for (const m of messages) {
+    if (!m || typeof m.text !== 'string') continue;
+    const key = dayKey(m.ts);
+    if (key !== lastDay) {
+      if (lastDay !== null) lines.push('');
+      lines.push(`— ${formatDayLabel(m.ts, now)} —`);
+      lastDay = key;
+    }
+    const label = m.kind === 'dict' ? 'Dictado' : 'Texto a voz';
+    lines.push(`[${formatTime(m.ts)}] ${label}: ${m.text}`);
+  }
+  return lines.join('\n') + '\n';
+}

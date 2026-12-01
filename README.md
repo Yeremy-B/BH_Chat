@@ -23,10 +23,23 @@ Diseñada con filosofía **Local-First**, funciona completamente en el dispositi
 - **Botón dedicado**: Botón redondo naranja de parlante en la barra inferior.
 
 ### 💬 3. Acciones por Mensaje
-Debajo de cada burbuja se muestran su etiqueta, hora (`HH:MM`) y tres acciones directas:
+Debajo de cada burbuja se muestran su etiqueta, hora (`HH:MM`) y cinco acciones directas:
 - **🔊 Escuchar / ⏸ Pausar / ▶ Continuar**: Reproduce, pausa o reanuda la lectura en voz alta de la burbuja (válido tanto para burbujas de texto como de dictados).
 - **📋 Copiar**: Copia el texto al portapapeles con confirmación visual interactiva ("✓ Copiado").
-- **🗑️ Borrar**: Elimina el mensaje individual del historial local.
+- **✏️ Editar**: Corrige el texto en línea (ideal para arreglar un dictado). `Enter` guarda, `Shift+Enter` añade una línea y `Esc` cancela. Los mensajes modificados muestran la marca *"· editado"*.
+- **☆ Fijar / ★ Fijada**: Guarda el mensaje como *frase rápida* (ver abajo).
+- **🗑️ Borrar**: Elimina el mensaje individual del historial local, con opción de **Deshacer** durante unos segundos.
+
+### ⭐ Frases Rápidas
+- Los mensajes fijados aparecen como fichas sobre el compositor. **Un toque** las añade al hilo y las lee en voz alta al instante, sin volver a escribirlas (útil como apoyo de comunicación: "Necesito ayuda", "Gracias", etc.).
+- Se pueden quitar con la `×` de cada ficha (también con *Deshacer*). Máximo 24 frases, guardadas en `localStorage`.
+
+### 📅 Separadores por Día y Exportación
+- El hilo se agrupa con separadores **Hoy**, **Ayer** o la fecha correspondiente.
+- El botón de **exportar** (flecha de descarga en la cabecera) abre el menú nativo de compartir en móviles o descarga un archivo `bh-chat-AAAA-MM-DD.txt` en escritorio.
+
+### ⌨️ Atajos de Teclado
+- `Enter`: leer y enviar · `Shift+Enter`: nueva línea · `Esc`: detener lectura · `Ctrl/Cmd+Shift+M`: iniciar o detener el dictado.
 
 ### ⚙️ 4. Panel de Ajustes Rápido
 Accede mediante el ícono de deslizadores en la cabecera para configurar:
@@ -36,7 +49,7 @@ Accede mediante el ícono de deslizadores en la cabecera para configurar:
 - Las preferencias se memorizan automáticamente en el navegador.
 
 ### 🗑️ 5. Vaciar Conversación
-- Botón con ícono de papelera en la cabecera que detiene cualquier reproducción o dictado en curso y borra el hilo de mensajes al instante.
+- Botón con ícono de papelera en la cabecera que detiene cualquier reproducción o dictado en curso y borra el hilo de mensajes al instante. Si fue un error, el aviso inferior ofrece **Deshacer** durante unos segundos.
 
 ### 🔒 6. Privacidad y Persistencia Local
 - **100% en el dispositivo**: Todos los mensajes (hasta un máximo de 200 en memoria circular) y la configuración se guardan exclusivamente en `localStorage`.
@@ -45,7 +58,7 @@ Accede mediante el ícono de deslizadores en la cabecera para configurar:
 
 ### 📱 7. PWA & Modo Offline
 - **Instalable**: Compatible como aplicación de escritorio y móvil en Android e iOS.
-- **Service Worker (`bh-chat-v3.3.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
+- **Service Worker (`bh-chat-v3.4.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
 
 ### 🎨 8. Diseño Editorial y Accesibilidad
 - **Tipografías**: **Bricolage Grotesque** para títulos y **Figtree** para el cuerpo de texto.
@@ -69,7 +82,8 @@ bh-chat/
 │   ├── dictation.js        # Motor de reconocimiento de voz (Web Speech API)
 │   ├── tts.js              # Motor de síntesis de voz (Text-to-Speech) y resaltado activo
 │   ├── storage.js          # Persistencia en localStorage con límite de 200 mensajes
-│   ├── ui.js               # Compositor autorresizable, teclado y panel de ajustes
+│   ├── ui.js               # Compositor autorresizable, teclado, exportación y panel de ajustes
+│   ├── phrases.js          # Frases rápidas fijadas (fichas de un toque)
 │   ├── theme.js            # Sincronización del tema del sistema con meta theme-color
 │   ├── utils.js            # Formato de hora, IDs únicos y algoritmos de ensamblado de audio
 │   └── style.css           # Estilos completos, variables CSS, temas y animaciones
@@ -86,6 +100,7 @@ bh-chat/
 ├── tests/
 │   ├── chat.test.js        # Pruebas de utilidades de texto, persistencia y fragmentación TTS
 │   ├── dictation.test.js   # Pruebas de dictado, estado vacío y carreras de sesión
+│   ├── features.test.js    # Pruebas de frases rápidas, separadores de día y exportación
 │   ├── server.test.js      # Pruebas del servidor Express y plugin de precache
 │   ├── sw.test.js          # Pruebas de reglas del Service Worker y versión de caché
 │   └── tts-pause.test.js   # Pruebas de pausa y reanudación TTS en escritorio y móvil

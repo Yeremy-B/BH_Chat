@@ -86,3 +86,59 @@ export function saveSettings(settings) {
     console.warn('[Storage] Error al guardar ajustes:', err);
   }
 }
+
+const PHRASES_KEY = 'bh_chat_phrases';
+export const MAX_PHRASES = 24;
+export const MAX_PHRASE_LENGTH = 500;
+
+/**
+ * Normaliza una lista de frases rápidas: solo strings no vacíos, sin duplicados
+ * (ignorando mayúsculas/espacios), recortados a MAX_PHRASE_LENGTH y como máximo MAX_PHRASES.
+ * @param {unknown} list
+ * @returns {string[]}
+ */
+export function sanitizePhrases(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim().replace(/[ \t]+/g, ' ').slice(0, MAX_PHRASE_LENGTH);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= MAX_PHRASES) break;
+  }
+  return out;
+}
+
+/**
+ * Carga las frases rápidas fijadas por el usuario.
+ * @returns {string[]}
+ */
+export function loadPhrases() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(PHRASES_KEY);
+    if (!raw) return [];
+    return sanitizePhrases(JSON.parse(raw));
+  } catch (err) {
+    console.warn('[Storage] Error al leer frases rápidas:', err);
+    return [];
+  }
+}
+
+/**
+ * Guarda las frases rápidas.
+ * @param {string[]} phrases
+ */
+export function savePhrases(phrases) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(PHRASES_KEY, JSON.stringify(sanitizePhrases(phrases)));
+  } catch (err) {
+    console.warn('[Storage] Error al guardar frases rápidas:', err);
+  }
+}

@@ -589,6 +589,86 @@ html, body {
   color: #FFFFFF !important;
 }
 
+.bubble-action-btn.btn-pin.pinned {
+  color: var(--amber);
+}
+
+.chat-bubble-dict .bubble-action-btn.btn-pin.pinned {
+  color: #FFD9A6;
+}
+
+.bubble-edited {
+  font-style: italic;
+  opacity: 0.85;
+}
+
+/* Edición en línea */
+.chat-bubble.editing {
+  width: 84%;
+}
+
+.bubble-edit-input {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.48;
+  color: var(--ink);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  resize: vertical;
+  min-height: 60px;
+}
+
+.bubble-edit-input:focus {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.bubble-edit-hint {
+  font-size: 0.72rem;
+  margin-top: 6px;
+  opacity: 0.8;
+}
+
+.bubble-action-btn.btn-save {
+  background-color: var(--amber) !important;
+  color: #FFFFFF !important;
+}
+
+.bubble-action-btn.btn-save:hover {
+  background-color: var(--amber-hover) !important;
+}
+
+/* Separador de día */
+.day-separator {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.day-separator::before,
+.day-separator::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background-color: var(--border);
+}
+
+.empty-tip {
+  margin-top: 14px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  background-color: var(--teal-light);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
 /* ==========================================================
    BURBUJA EN VIVO (DICTADO EN TIEMPO REAL)
    ========================================================== */
@@ -666,6 +746,88 @@ html, body {
 .status-line.error {
   color: var(--danger);
   font-weight: 600;
+}
+
+/* Botón de acción en la línea de estado (Deshacer) */
+.status-action {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--teal);
+  background: var(--teal-light);
+  border: none;
+  border-radius: 999px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.status-action:hover {
+  background-color: var(--teal);
+  color: #FFFFFF;
+}
+
+/* Frases rápidas */
+.quick-phrases {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 8px 2px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.quick-phrases[hidden] {
+  display: none;
+}
+
+.phrase-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 240px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.phrase-say {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: none;
+  padding: 7px 4px 7px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.phrase-say::before {
+  content: '🔊 ';
+}
+
+.phrase-say:hover {
+  color: var(--amber);
+}
+
+.phrase-remove {
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--ink-muted);
+  background: none;
+  border: none;
+  padding: 0 12px 0 6px;
+  cursor: pointer;
+}
+
+.phrase-remove:hover {
+  color: var(--danger);
 }
 
 .composer-form {

@@ -54,6 +54,15 @@
             </svg>
           </button>
 
+          <!-- Botón de Exportar / Compartir conversación -->
+          <button class="icon-btn" id="exportBtn" type="button" aria-label="Exportar conversación" title="Exportar conversación">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+
           <!-- Botón de Ajustes (ícono de deslizadores) -->
           <button class="icon-btn" id="settingsBtn" type="button" aria-label="Ajustes de voz y dictado" aria-expanded="false" title="Ajustes">
             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -145,6 +154,7 @@
             </div>
             <h2 class="empty-title">Nada por ahora</h2>
             <p class="empty-text">Toca el micrófono para dictar, o escribe abajo para que el texto se lea en voz alta.</p>
+            <p class="empty-tip">Consejo: fija con <strong>☆ Fijar</strong> los mensajes que uses a menudo y aparecerán como frases rápidas de un toque.</p>
           </div>
         </div>
       </div>
@@ -155,6 +165,9 @@
       <div class="composer-container">
         <!-- LÍNEA DE ESTADO / AVISOS -->
         <div class="status-line" id="statusLine" role="status" aria-live="polite"></div>
+
+        <!-- FRASES RÁPIDAS FIJADAS (se muestran solo si hay alguna) -->
+        <div class="quick-phrases" id="quickPhrases" role="list" aria-label="Frases rápidas" hidden></div>
 
         <form class="composer-form" id="composerForm" onsubmit="return false;">
           <!-- Textarea autorresizable hasta 140px -->

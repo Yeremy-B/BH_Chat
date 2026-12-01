@@ -7,7 +7,9 @@ export const state = {
   speakingMessageId: null,
   ttsStatus: 'idle',
   interimTranscript: '',
-  voices: []
+  voices: [],
+  phrases: [],
+  editingMessageId: null
 };
 
 export const el = {};
@@ -28,4 +30,6 @@ export function initElements() {
   el.clearChatBtn = document.getElementById('clearChatBtn');
   el.emptyState = document.getElementById('emptyState');
   el.themeToggleBtn = document.getElementById('themeToggleBtn');
+  el.exportBtn = document.getElementById('exportBtn');
+  el.quickPhrases = document.getElementById('quickPhrases');
 }

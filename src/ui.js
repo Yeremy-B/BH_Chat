@@ -1,6 +1,7 @@
 import { state, el } from './state.js';
 import { saveSettings } from './storage.js';
-import { addMessage, clearConversation } from './chat.js';
+import { addMessage, clearConversation, setStatus } from './chat.js';
+import { conversationToText } from './utils.js';
 import { speakText, stopSpeaking, populateVoices } from './tts.js';
 import { toggleDictation, stopDictation } from './dictation.js';
 
@@ -36,6 +37,48 @@ export function handleSendTts() {
   // 3. Reproducir inmediatamente en voz alta
   if (msg) {
     speakText(msg.text, msg.id);
+  }
+}
+
+/**
+ * Exporta la conversación como texto: usa el menú nativo de compartir si existe
+ * (móviles) y, si no, descarga un archivo .txt.
+ */
+export async function exportConversation() {
+  const text = conversationToText(state.messages);
+  if (!text) {
+    setStatus('No hay mensajes para exportar.');
+    return;
+  }
+
+  const date = new Date();
+  const stamp = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const filename = `bh-chat-${stamp}.txt`;
+
+  const isTouch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  if (isTouch && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: 'Conversación BH Chat', text });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      // Si falla el menú de compartir, continuar con la descarga
+    }
+  }
+
+  try {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus(`Conversación exportada (${filename}).`);
+  } catch (err) {
+    setStatus('No se pudo exportar la conversación.', true);
   }
 }
 
@@ -100,6 +143,19 @@ export function setupUIEvents() {
       clearConversation();
     });
   }
+
+  // Botón de Exportar conversación
+  if (el.exportBtn) {
+    el.exportBtn.addEventListener('click', exportConversation);
+  }
+
+  // Atajo: Ctrl/Cmd + Shift + M inicia o detiene el dictado
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'M' || e.key === 'm')) {
+      e.preventDefault();
+      toggleDictation();
+    }
+  });
 
   // Botón de Ajustes (deslizadores)
   if (el.settingsBtn) {

@@ -5,6 +5,7 @@ import { setupTTS } from './tts.js';
 import { setupDictation } from './dictation.js';
 import { renderChatThread, scrollToBottom } from './chat.js';
 import { setupUIEvents, syncSettingsUI } from './ui.js';
+import { setupPhrases } from './phrases.js';
 
 (async function init() {
   // 1. Inicializar referencias al DOM
@@ -25,6 +26,7 @@ import { setupUIEvents, syncSettingsUI } from './ui.js';
   setupUIEvents();
 
   // 6. Cargar mensajes del historial y renderizar hilo
+  setupPhrases();
   state.messages = loadMessages();
   renderChatThread();
   scrollToBottom(false);

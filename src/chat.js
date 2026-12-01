@@ -1,22 +1,48 @@
 import { state, el } from './state.js';
 import { saveMessages, clearMessagesStorage, MAX_MESSAGES } from './storage.js';
-import { uid, formatTime } from './utils.js';
+import { uid, formatTime, formatDayLabel, dayKey } from './utils.js';
 import { speakText, stopSpeaking, pauseSpeaking, resumeSpeaking } from './tts.js';
+import { isPhrasePinned, togglePhrase } from './phrases.js';
 
 let statusTimeout = null;
+let statusToken = 0;
 
-export function setStatus(msg, isError = false) {
+/**
+ * Muestra un aviso en la línea de estado. Con `action` ({ label, onClick }) añade un botón
+ * (p. ej. "Deshacer") y el aviso permanece unos segundos más.
+ */
+export function setStatus(msg, isError = false, action = null) {
   if (!el.statusLine) return;
   clearTimeout(statusTimeout);
-  el.statusLine.textContent = msg || '';
+  el.statusLine.textContent = '';
   el.statusLine.className = 'status-line' + (isError ? ' error' : '');
+  if (!msg) return;
 
-  if (msg && !isError) {
+  const textSpan = document.createElement('span');
+  textSpan.textContent = msg;
+  el.statusLine.appendChild(textSpan);
+
+  if (action && typeof action.onClick === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'status-action';
+    btn.textContent = action.label || 'Deshacer';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearTimeout(statusTimeout);
+      el.statusLine.textContent = '';
+      action.onClick();
+    });
+    el.statusLine.appendChild(btn);
+  }
+
+  const token = ++statusToken;
+  if (!isError || action) {
     statusTimeout = setTimeout(() => {
-      if (el.statusLine && el.statusLine.textContent === msg) {
+      if (el.statusLine && token === statusToken) {
         el.statusLine.textContent = '';
       }
-    }, 4500);
+    }, action ? 7000 : 4500);
   }
 }
 
@@ -103,8 +129,27 @@ export function renderChatThread() {
   }
 
   const fragment = document.createDocumentFragment();
+  const now = Date.now();
+  let lastDay = null;
 
   state.messages.forEach((msg) => {
+    const currentDay = dayKey(msg.ts);
+    if (currentDay !== lastDay) {
+      const sep = document.createElement('div');
+      sep.className = 'day-separator';
+      sep.setAttribute('role', 'separator');
+      const sepLabel = document.createElement('span');
+      sepLabel.textContent = formatDayLabel(msg.ts, now);
+      sep.appendChild(sepLabel);
+      fragment.appendChild(sep);
+      lastDay = currentDay;
+    }
+
+    if (state.editingMessageId === msg.id) {
+      fragment.appendChild(renderEditingBubble(msg));
+      return;
+    }
+
     const bubble = document.createElement('div');
     bubble.className = `chat-bubble ${msg.kind === 'dict' ? 'chat-bubble-dict' : 'chat-bubble-tts'}`;
     bubble.dataset.id = msg.id;
@@ -137,6 +182,12 @@ export function renderChatThread() {
 
     metaDiv.appendChild(tagSpan);
     metaDiv.appendChild(timeSpan);
+    if (msg.edited) {
+      const editedSpan = document.createElement('span');
+      editedSpan.className = 'bubble-edited';
+      editedSpan.textContent = '· editado';
+      metaDiv.appendChild(editedSpan);
+    }
     bubble.appendChild(metaDiv);
 
     // Acciones: Escuchar (o Pausar/Continuar), Copiar, Borrar
@@ -196,7 +247,27 @@ export function renderChatThread() {
     });
     actionsDiv.appendChild(copyBtn);
 
-    // 3. Borrar
+    // 3. Editar (útil para corregir dictados)
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'bubble-action-btn btn-edit';
+    editBtn.setAttribute('aria-label', `Editar mensaje: ${snippet}`);
+    editBtn.textContent = '✏️ Editar';
+    editBtn.addEventListener('click', () => startEditing(msg.id));
+    actionsDiv.appendChild(editBtn);
+
+    // 4. Fijar como frase rápida
+    const pinned = isPhrasePinned(msg.text);
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'bubble-action-btn btn-pin' + (pinned ? ' pinned' : '');
+    pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    pinBtn.setAttribute('aria-label', pinned ? 'Quitar de frases rápidas' : 'Fijar como frase rápida');
+    pinBtn.textContent = pinned ? '★ Fijada' : '☆ Fijar';
+    pinBtn.addEventListener('click', () => togglePhrase(msg.text));
+    actionsDiv.appendChild(pinBtn);
+
+    // 5. Borrar
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
     deleteBtn.className = 'bubble-action-btn btn-delete';
@@ -236,19 +307,161 @@ export function addMessage({ kind, text }) {
   return msg;
 }
 
+function renderEditingBubble(msg) {
+  const bubble = document.createElement('div');
+  bubble.className = `chat-bubble editing ${msg.kind === 'dict' ? 'chat-bubble-dict' : 'chat-bubble-tts'}`;
+  bubble.dataset.id = msg.id;
+
+  const textarea = document.createElement('textarea');
+  textarea.className = 'bubble-edit-input';
+  textarea.value = msg.text;
+  textarea.rows = Math.min(8, Math.max(2, Math.ceil(msg.text.length / 38)));
+  textarea.maxLength = 4000;
+  textarea.setAttribute('aria-label', 'Editar texto del mensaje');
+  textarea.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      saveEdit(msg.id, textarea.value);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelEditing();
+    }
+  });
+  bubble.appendChild(textarea);
+
+  const hint = document.createElement('div');
+  hint.className = 'bubble-edit-hint';
+  hint.textContent = 'Enter guarda · Shift+Enter nueva línea · Esc cancela';
+  bubble.appendChild(hint);
+
+  const actionsDiv = document.createElement('div');
+  actionsDiv.className = 'bubble-actions';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'bubble-action-btn btn-save';
+  saveBtn.textContent = '✓ Guardar';
+  saveBtn.addEventListener('click', () => saveEdit(msg.id, textarea.value));
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'bubble-action-btn btn-cancel';
+  cancelBtn.textContent = 'Cancelar';
+  cancelBtn.addEventListener('click', cancelEditing);
+
+  actionsDiv.appendChild(saveBtn);
+  actionsDiv.appendChild(cancelBtn);
+  bubble.appendChild(actionsDiv);
+
+  requestAnimationFrame(() => {
+    if (!textarea.isConnected || document.activeElement === textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  });
+
+  return bubble;
+}
+
+export function startEditing(id) {
+  if (!state.messages.some((m) => m.id === id)) return;
+  if (state.speakingMessageId === id) stopSpeaking();
+  state.editingMessageId = id;
+  renderChatThread();
+}
+
+export function cancelEditing() {
+  if (!state.editingMessageId) return;
+  const id = state.editingMessageId;
+  state.editingMessageId = null;
+  renderChatThread();
+  focusMessageAction(id, '.btn-edit');
+}
+
+export function saveEdit(id, newText) {
+  const clean = (newText || '').trim();
+  const msg = state.messages.find((m) => m.id === id);
+  state.editingMessageId = null;
+  if (!msg) {
+    renderChatThread();
+    return;
+  }
+  if (!clean) {
+    renderChatThread();
+    deleteMessage(id);
+    return;
+  }
+  if (clean !== msg.text) {
+    msg.text = clean;
+    msg.edited = true;
+    saveMessages(state.messages);
+    setStatus('Mensaje actualizado.');
+  }
+  renderChatThread();
+  focusMessageAction(id, '.btn-edit');
+}
+
+function focusMessageAction(id, selector) {
+  if (!el.chatThread || typeof el.chatThread.querySelector !== 'function') return;
+  const bubble = el.chatThread.querySelector(`.chat-bubble[data-id="${CSS.escape(id)}"]`);
+  const btn = bubble && bubble.querySelector(selector);
+  if (btn) btn.focus({ preventScroll: true });
+}
+
 export function deleteMessage(id) {
+  const index = state.messages.findIndex((m) => m.id === id);
+  if (index === -1) return;
   if (state.speakingMessageId === id) {
     stopSpeaking();
   }
-  state.messages = state.messages.filter((m) => m.id !== id);
+  if (state.editingMessageId === id) {
+    state.editingMessageId = null;
+  }
+  const [removed] = state.messages.splice(index, 1);
   saveMessages(state.messages);
   renderChatThread();
+
+  setStatus('Mensaje borrado.', false, {
+    label: 'Deshacer',
+    onClick: () => {
+      if (state.messages.some((m) => m.id === removed.id)) return;
+      // Reinsertar en su posición cronológica
+      const pos = state.messages.findIndex((m) => (m.ts || 0) > (removed.ts || 0));
+      if (pos === -1) state.messages.push(removed);
+      else state.messages.splice(pos, 0, removed);
+      if (state.messages.length > MAX_MESSAGES) {
+        state.messages = state.messages.slice(-MAX_MESSAGES);
+      }
+      saveMessages(state.messages);
+      renderChatThread();
+      setStatus('Mensaje restaurado.');
+    }
+  });
 }
 
 export function clearConversation() {
   stopSpeaking();
+  const snapshot = state.messages.slice();
   state.messages = [];
+  state.editingMessageId = null;
   clearMessagesStorage();
   renderChatThread();
-  setStatus('Conversación vaciada.');
+
+  if (snapshot.length === 0) {
+    setStatus('La conversación ya está vacía.');
+    return;
+  }
+
+  setStatus('Conversación vaciada.', false, {
+    label: 'Deshacer',
+    onClick: () => {
+      // Combinar con lo que se haya añadido después de vaciar
+      const merged = snapshot.concat(state.messages.filter((m) => !snapshot.some((s) => s.id === m.id)));
+      state.messages = merged.slice(-MAX_MESSAGES);
+      saveMessages(state.messages);
+      renderChatThread();
+      scrollToBottom(false);
+      setStatus('Conversación restaurada.');
+    }
+  });
 }
