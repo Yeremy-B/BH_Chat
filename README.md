@@ -58,13 +58,20 @@ Accede mediante el ícono de deslizadores en la cabecera para configurar:
 
 ### 📱 7. PWA & Modo Offline
 - **Instalable**: Compatible como aplicación de escritorio y móvil en Android e iOS.
-- **Service Worker (`bh-chat-v3.4.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
+- **Service Worker (`bh-chat-v3.5.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
 
 ### 🎨 8. Diseño Editorial y Accesibilidad
 - **Tipografías**: **Bricolage Grotesque** para títulos y **Figtree** para el cuerpo de texto.
 - **Modo Claro / Oscuro**: Botón dedicado arriba a la derecha para alternar manualmente entre modo claro y oscuro, con persistencia en `localStorage` y detección automática de la preferencia del sistema (`prefers-color-scheme`).
 - **Zonas seguras**: Respeta el área segura (`safe-area-inset`) de dispositivos móviles modernos.
 - **Accesibilidad**: Foco visible en controles interactivos, etiquetas `aria-label` descriptivas y soporte completo para `prefers-reduced-motion`.
+
+### 🤖 9. App Android (APK)
+- La misma aplicación empaquetada con **Capacitor** como app nativa de Android (`com.bhchat.app`), con todos los archivos dentro del APK: funciona sin conexión.
+- Como el WebView de Android no incluye la Web Speech API, `src/native-bridge.js` conecta el dictado y la lectura en voz alta con los **motores nativos del teléfono** (reconocimiento de voz de Google y el sintetizador TTS del sistema). En el navegador ese módulo no hace nada.
+- **Descarga**: cada push compila el APK en GitHub Actions y lo publica en *Releases → "BH Chat … — APK Android"* (etiqueta `apk`). Ábrelo desde el teléfono e instálalo (Android pedirá permitir la instalación desde esa fuente).
+- **Firma**: sin configuración se genera un APK de depuración, firmado con una clave distinta en cada compilación, por lo que para actualizar hay que desinstalar la versión anterior (se pierden los mensajes guardados). Para actualizar sin desinstalar, añade estos secretos al repositorio y el flujo firmará un APK de release con tu clave: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+- **Compilar en tu equipo** (requiere Android Studio / SDK y Java 21): `npm run android:apk` → `android/app/build/outputs/apk/debug/app-debug.apk`, o `npm run android:sync && npm run android:open` para abrirlo en Android Studio.
 
 ---
 
@@ -77,6 +84,7 @@ bh-chat/
 ├── server.js               # Servidor estático Express para producción
 ├── src/
 │   ├── main.js             # Orquestador del ciclo de vida y registro del Service Worker
+│   ├── native-bridge.js    # Dictado y voz nativos en la app Android (Capacitor)
 │   ├── state.js            # Estado reactivo global y referencias a elementos DOM
 │   ├── chat.js             # Renderizado del hilo, burbuja en vivo y acciones de mensaje
 │   ├── dictation.js        # Motor de reconocimiento de voz (Web Speech API)
@@ -96,11 +104,16 @@ bh-chat/
 │   ├── icon-512.png        # Icono PNG 512x512
 │   └── apple-touch-icon.png# Icono optimizado para iOS
 ├── scripts/
-│   └── generate-icons.mjs  # Utilidad opcional para rasterizar iconos PNG
+│   ├── generate-icons.mjs  # Utilidad opcional para rasterizar iconos PNG
+│   └── generate-android-assets.mjs # Iconos y pantallas de inicio de Android
+├── android/                # Proyecto nativo Android generado por Capacitor
+├── capacitor.config.json   # Configuración de la app Android
+├── .github/workflows/android.yml # Compila y publica el APK automáticamente
 ├── tests/
 │   ├── chat.test.js        # Pruebas de utilidades de texto, persistencia y fragmentación TTS
 │   ├── dictation.test.js   # Pruebas de dictado, estado vacío y carreras de sesión
 │   ├── features.test.js    # Pruebas de frases rápidas, separadores de día y exportación
+│   ├── native-bridge.test.js # Pruebas del puente de voz nativo de Android
 │   ├── server.test.js      # Pruebas del servidor Express y plugin de precache
 │   ├── sw.test.js          # Pruebas de reglas del Service Worker y versión de caché
 │   └── tts-pause.test.js   # Pruebas de pausa y reanudación TTS en escritorio y móvil
@@ -173,6 +186,10 @@ npm start
 | `npm run lint` | Valida el código con ESLint (`eslint .`). |
 | `npm run preview` | Previsualiza el build de producción con Vite en el puerto 3000. |
 | `npm run icons` | Genera los iconos PNG para PWA e iOS a partir de los SVG. |
+| `npm run android:apk` | Compila la web, sincroniza Capacitor y genera el APK de depuración. |
+| `npm run android:sync` | Compila la web y copia los archivos al proyecto Android. |
+| `npm run android:open` | Abre el proyecto Android en Android Studio. |
+| `npm run android:assets` | Regenera los iconos y pantallas de inicio de Android. |
 
 ## 📄 Licencia
 
