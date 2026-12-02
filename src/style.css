@@ -179,7 +179,7 @@ html, body {
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
   z-index: 30;
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
 }
 
 .header-inner {
@@ -265,7 +265,7 @@ html, body {
    ========================================================== */
 .settings-drawer {
   position: absolute;
-  top: calc(56px + env(safe-area-inset-top, 0px));
+  top: calc(56px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
   left: 0;
   right: 0;
   background-color: var(--bg-card);
@@ -718,7 +718,7 @@ html, body {
   -webkit-backdrop-filter: blur(10px);
   border-top: 1px solid var(--border);
   z-index: 20;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .composer-container {

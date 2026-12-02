@@ -1,0 +1,14 @@
+{
+  "appId": "com.bhchat.app",
+  "appName": "BH Chat",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#EFF1EC"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
