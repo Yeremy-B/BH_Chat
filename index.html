@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BH Chat">
   <link rel="manifest" href="./manifest.json">
-  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="./favicon.ico" sizes="32x32">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
@@ -38,7 +38,7 @@
             <svg class="ui-icon" id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
-            <svg class="ui-icon" id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+            <svg class="ui-icon" id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="5"></circle>
               <line x1="12" y1="1" x2="12" y2="3"></line>
               <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -137,6 +137,26 @@
             <p class="setting-hint">Variante regional para el reconocimiento por voz.</p>
           </div>
         </div>
+
+        <!-- 4. Respaldo de la conversación -->
+        <div class="settings-backup">
+          <div class="settings-backup-info">
+            <span class="setting-label">Respaldo</span>
+            <p class="setting-hint">Guarda tus mensajes, ajustes y frases rápidas en un archivo para recuperarlos después (por ejemplo, al reinstalar la app).</p>
+          </div>
+          <div class="settings-backup-actions">
+            <button class="backup-btn backup-btn-primary" id="backupExportBtn" type="button">Respaldar</button>
+            <button class="backup-btn" id="backupImportBtn" type="button">Importar respaldo</button>
+            <input type="file" id="backupFileInput" accept="application/json,.json" hidden>
+          </div>
+          <div class="backup-confirm" id="backupConfirm" role="alertdialog" aria-labelledby="backupConfirmText" hidden>
+            <p class="backup-confirm-text" id="backupConfirmText"></p>
+            <div class="backup-confirm-actions">
+              <button class="backup-btn backup-btn-primary" id="backupConfirmBtn" type="button">Importar</button>
+              <button class="backup-btn" id="backupCancelBtn" type="button">Cancelar</button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -166,7 +186,7 @@
         <!-- FRASES RÁPIDAS FIJADAS (se muestran solo si hay alguna) -->
         <div class="quick-phrases" id="quickPhrases" role="list" aria-label="Frases rápidas" hidden></div>
 
-        <form class="composer-form" id="composerForm" onsubmit="return false;">
+        <form class="composer-form" id="composerForm">
           <!-- Textarea autorresizable hasta 140px -->
           <div class="composer-input-wrapper">
             <textarea

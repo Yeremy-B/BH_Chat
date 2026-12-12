@@ -51,6 +51,10 @@ Accede mediante el ícono de deslizadores en la cabecera para configurar:
 ### 🗑️ 5. Vaciar Conversación
 - Botón con ícono de papelera en la cabecera que detiene cualquier reproducción o dictado en curso y borra el hilo de mensajes al instante. Si fue un error, el aviso inferior ofrece **Deshacer** durante unos segundos.
 
+### 💾 Respaldo e Importación
+- En el panel de ajustes, **Respaldar** guarda los mensajes, los ajustes y las frases rápidas en `bh-chat-respaldo-AAAA-MM-DD.json` (en la app Android, si no hay menú de compartir, el respaldo se copia al portapapeles).
+- **Importar respaldo** lee ese archivo, pide confirmación y agrega los mensajes sin duplicarlos (máximo 200). Útil antes de reinstalar el APK.
+
 ### 🔒 6. Privacidad y Persistencia Local
 - **100% en el dispositivo**: Todos los mensajes (hasta un máximo de 200 en memoria circular) y la configuración se guardan exclusivamente en `localStorage`.
 - **Sin cuentas ni dependencias en la nube**: No requiere inicios de sesión ni llamadas a servicios externos.

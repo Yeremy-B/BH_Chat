@@ -106,6 +106,14 @@ export function closeSettingsPanel() {
 }
 
 export function setupUIEvents() {
+  // Evitar que el formulario recargue la página (antes era un onsubmit en línea, que la CSP bloquea)
+  if (el.composerForm) {
+    el.composerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      handleSendTts();
+    });
+  }
+
   // Auto-crecimiento del textarea
   if (el.composerTextarea) {
     el.composerTextarea.addEventListener('input', autoResizeTextarea);

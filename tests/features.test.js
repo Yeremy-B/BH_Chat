@@ -1,7 +1,10 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { dayKey, formatDayLabel, conversationToText } from '../src/utils.js';
-import { sanitizePhrases, loadPhrases, savePhrases, MAX_PHRASES, MAX_PHRASE_LENGTH } from '../src/storage.js';
+import {
+  sanitizePhrases, loadPhrases, savePhrases, MAX_PHRASES, MAX_PHRASE_LENGTH,
+  buildBackup, backupFilename, parseBackup, mergeMessages, MAX_MESSAGES
+} from '../src/storage.js';
 
 class LocalStorageMock {
   constructor() { this.store = {}; }
@@ -81,5 +84,86 @@ describe('Frases rápidas (src/storage.js)', () => {
   test('loadPhrases tolera datos corruptos', () => {
     window.localStorage.setItem('bh_chat_phrases', '{no json');
     assert.deepEqual(loadPhrases(), []);
+  });
+});
+
+describe('Respaldo e importación (src/storage.js)', () => {
+  const msg = (id, ts, text = `texto ${id}`, kind = 'tts') => ({ id, kind, text, ts });
+
+  test('buildBackup arma el archivo con mensajes, ajustes y frases válidos', () => {
+    const date = new Date(2026, 11, 12, 10, 0);
+    const data = buildBackup({
+      messages: [msg('a', 1), { id: 5, kind: 'tts', text: 'malo' }],
+      settings: { voice: 'auto', rate: 1.2, dictationLang: 'es-CL' },
+      phrases: ['Gracias', 'gracias', '']
+    }, date);
+    assert.equal(data.app, 'bh-chat');
+    assert.equal(data.version, 1);
+    assert.equal(data.exportedAt, date.toISOString());
+    assert.deepEqual(data.messages.map((m) => m.id), ['a']);
+    assert.equal(data.settings.rate, 1.2);
+    assert.deepEqual(data.phrases, ['Gracias']);
+  });
+
+  test('backupFilename usa el formato bh-chat-respaldo-AAAA-MM-DD.json', () => {
+    assert.equal(backupFilename(new Date(2026, 0, 5)), 'bh-chat-respaldo-2026-01-05.json');
+  });
+
+  test('parseBackup lee un respaldo propio y descarta entradas inválidas', () => {
+    const text = JSON.stringify({
+      app: 'bh-chat',
+      version: 1,
+      messages: [msg('a', 1), { id: 'b', kind: 'otro', text: 'x' }, null],
+      settings: { voice: 'Paulina', rate: 'rápido' },
+      phrases: ['Necesito ayuda', 42]
+    });
+    const parsed = parseBackup(text);
+    assert.deepEqual(parsed.messages.map((m) => m.id), ['a']);
+    assert.equal(parsed.settings.voice, 'Paulina');
+    assert.equal(parsed.settings.rate, 1.0);
+    assert.equal(parsed.settings.dictationLang, 'es-CL');
+    assert.deepEqual(parsed.phrases, ['Necesito ayuda']);
+  });
+
+  test('parseBackup rechaza archivos que no son respaldos de BH Chat', () => {
+    assert.throws(() => parseBackup('no es json'), /no es un respaldo válido/);
+    assert.throws(() => parseBackup(JSON.stringify({ messages: [] })), /no es un respaldo válido/);
+    assert.throws(() => parseBackup(JSON.stringify({ app: 'bh-chat' })), /no es un respaldo válido/);
+    assert.throws(() => parseBackup('null'), /no es un respaldo válido/);
+  });
+
+  test('parseBackup sin ajustes devuelve settings null', () => {
+    const parsed = parseBackup(JSON.stringify({ app: 'bh-chat', messages: [] }));
+    assert.equal(parsed.settings, null);
+    assert.deepEqual(parsed.phrases, []);
+  });
+
+  test('mergeMessages no duplica ids y ordena por hora', () => {
+    const current = [msg('a', 10), msg('c', 30)];
+    const incoming = [msg('a', 10, 'otra versión'), msg('b', 20), msg('d', 40)];
+    const { messages, added } = mergeMessages(current, incoming);
+    assert.deepEqual(messages.map((m) => m.id), ['a', 'b', 'c', 'd']);
+    assert.equal(messages[0].text, 'texto a', 'se conserva el mensaje existente');
+    assert.equal(added, 2);
+  });
+
+  test('mergeMessages respeta el máximo de 200 y cuenta solo lo que queda', () => {
+    const current = Array.from({ length: 200 }, (_, i) => msg(`n${i}`, 1000 + i));
+    const incoming = [msg('viejo', 1), msg('nuevo', 5000)];
+    const { messages, added } = mergeMessages(current, incoming);
+    assert.equal(messages.length, MAX_MESSAGES);
+    assert.equal(messages[messages.length - 1].id, 'nuevo');
+    assert.ok(!messages.some((m) => m.id === 'viejo'));
+    assert.equal(added, 1);
+  });
+
+  test('el respaldo exportado se puede volver a importar', () => {
+    const original = [msg('a', 1, 'Hola', 'dict'), msg('b', 2, 'Chao')];
+    const text = JSON.stringify(buildBackup({ messages: original, settings: {}, phrases: ['Gracias'] }));
+    const parsed = parseBackup(text);
+    const { messages, added } = mergeMessages([], parsed.messages);
+    assert.deepEqual(messages, original);
+    assert.equal(added, 2);
+    assert.deepEqual(parsed.phrases, ['Gracias']);
   });
 });

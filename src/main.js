@@ -15,6 +15,7 @@ import { setupDictation } from './dictation.js';
 import { renderChatThread, scrollToBottom } from './chat.js';
 import { setupUIEvents, syncSettingsUI } from './ui.js';
 import { setupPhrases } from './phrases.js';
+import { setupBackup } from './backup.js';
 
 (async function init() {
   // 1. Inicializar referencias al DOM
@@ -33,6 +34,7 @@ import { setupPhrases } from './phrases.js';
 
   // 5. Vincular eventos de la interfaz
   setupUIEvents();
+  setupBackup();
 
   // 6. Cargar mensajes del historial y renderizar hilo
   setupPhrases();
