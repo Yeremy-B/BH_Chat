@@ -1,6 +1,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { precachePlugin } from '../vite.config.js';
 import { app } from '../server.js';
 
@@ -52,16 +53,46 @@ describe('Servidor Express (server.js)', () => {
     }
   });
 
-  test('Ruta con extensión inexistente devuelve 404 Not Found', async () => {
+  function assertSecurityHeaders(res) {
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(res.headers.get('permissions-policy'), 'microphone=(self)');
+    const csp = res.headers.get('content-security-policy') || '';
+    assert.match(csp, /(?:^|;\s*)script-src 'self'(?:;|$)/);
+    assert.match(csp, /(?:^|;\s*)style-src 'self'(?:;|$)/);
+    assert.match(csp, /(?:^|;\s*)font-src 'self'(?:;|$)/);
+    assert.match(csp, /(?:^|;\s*)img-src 'self'(?:;|$)/);
+    assert.match(csp, /(?:^|;\s*)manifest-src 'self'(?:;|$)/);
+  }
+
+  test('Ruta con extensión inexistente devuelve 404 Not Found con cabeceras de seguridad', async () => {
     const res = await fetch(`${baseUrl}/assets/archivo-que-no-existe.js`);
     assert.equal(res.status, 404);
+    assertSecurityHeaders(res);
   });
 
-  test('Ruta SPA sin extensión devuelve fallback 200 (index.html)', async () => {
+  test('Ruta SPA sin extensión devuelve fallback 200 (index.html) con cabeceras de seguridad', async () => {
     const res = await fetch(`${baseUrl}/conversacion/activa`);
     assert.equal(res.status, 200);
+    assertSecurityHeaders(res);
     const body = await res.text();
     // Debe devolver el contenido de index.html
     assert.ok(body.includes('BH Chat'));
+  });
+
+  test('Raíz y manifest responden 200 con cabeceras de seguridad', async () => {
+    const rootRes = await fetch(`${baseUrl}/`);
+    assert.equal(rootRes.status, 200);
+    assertSecurityHeaders(rootRes);
+
+    const manifestRes = await fetch(`${baseUrl}/manifest.json`);
+    assert.equal(manifestRes.status, 200);
+    assertSecurityHeaders(manifestRes);
+  });
+
+  test('index.html usa ruta relativa ./favicon.ico', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    assert.ok(html.includes('href="./favicon.ico"'));
+    assert.ok(!html.includes('href="/favicon.ico"'));
   });
 });
