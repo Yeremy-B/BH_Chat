@@ -1,7 +1,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { precachePlugin } from '../vite.config.js';
 import { app } from '../server.js';
 
@@ -80,13 +80,15 @@ describe('Servidor Express (server.js)', () => {
     assert.ok(body.includes('BH Chat'));
   });
 
-  test('Raíz y manifest responden 200 con cabeceras de seguridad', async () => {
+  test('Raíz y manifest responden con cabeceras de seguridad', async () => {
     const rootRes = await fetch(`${baseUrl}/`);
     assert.equal(rootRes.status, 200);
     assertSecurityHeaders(rootRes);
 
+    // manifest.json solo existe después de "npm run build" (dist/); en CI las pruebas corren antes
     const manifestRes = await fetch(`${baseUrl}/manifest.json`);
-    assert.equal(manifestRes.status, 200);
+    const hasBuild = existsSync(new URL('../dist/manifest.json', import.meta.url));
+    assert.equal(manifestRes.status, hasBuild ? 200 : 404);
     assertSecurityHeaders(manifestRes);
   });
 
