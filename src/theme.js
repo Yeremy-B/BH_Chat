@@ -64,6 +64,28 @@ export function toggleTheme() {
   applyTheme(next);
 }
 
+/** Preferencia elegida en Ajustes: 'auto' (como el teléfono), 'light' o 'dark'. */
+export function getThemePreference() {
+  const saved = getSavedTheme();
+  return saved === 'dark' || saved === 'light' ? saved : 'auto';
+}
+
+export function setThemePreference(pref) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (pref === 'dark' || pref === 'light') window.localStorage.setItem(THEME_KEY, pref);
+      else window.localStorage.removeItem(THEME_KEY);
+    }
+  } catch (_) {}
+  applyTheme(getCurrentTheme());
+}
+
+/** Tamaño de letra de toda la app: 'm' (normal), 'l' (grande) o 'xl' (muy grande). */
+export function applyTextSize(size) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.size = ['m', 'l', 'xl'].includes(size) ? size : 'm';
+}
+
 export function initTheme() {
   const current = getCurrentTheme();
   applyTheme(current);

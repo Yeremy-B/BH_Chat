@@ -1,7 +1,9 @@
-import { state, el } from './state.js';
+import { state } from './state.js';
 import { cleanSpeechChunk, stitchSpeechTranscripts, deduplicateAdjacentWords } from './utils.js';
 import { renderLiveBubble, removeLiveBubble, addMessage, renderChatThread, setStatus } from './chat.js';
 import { stopSpeaking } from './tts.js';
+import { updateMainButton } from './composer.js';
+import { vibrate, keepAwake } from './device.js';
 
 let recognition = null;
 let sessionFinalChunks = [];
@@ -9,6 +11,7 @@ let currentSessionId = 0;
 let sessionSaved = false;
 let isStopping = false;
 let stopFallbackTimer = null;
+let sessionStarted = false;
 
 let SpeechRecognitionClass = typeof window !== 'undefined'
   ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
@@ -33,33 +36,15 @@ export function isSpeechRecognitionSupported() {
   return SpeechRecognitionClass !== null;
 }
 
+/** Actualiza el botón principal (micrófono / parlante / detener). */
 export function updateMicButtonUI() {
-  if (!el.micBtn) return;
-
-  if (!isSpeechRecognitionSupported()) {
-    el.micBtn.disabled = true;
-    el.micBtn.classList.remove('recording');
-    el.micBtn.classList.add('disabled');
-    el.micBtn.setAttribute('aria-label', 'Dictado no disponible');
-    el.micBtn.setAttribute('title', 'Dictado no disponible en este navegador');
-    return;
-  }
-
-  if (state.isDictating && !isStopping) {
-    el.micBtn.classList.add('recording');
-    el.micBtn.setAttribute('aria-label', 'Detener dictado');
-    el.micBtn.setAttribute('title', 'Detener dictado');
-  } else {
-    el.micBtn.classList.remove('recording');
-    el.micBtn.setAttribute('aria-label', 'Iniciar dictado');
-    el.micBtn.setAttribute('title', 'Iniciar dictado');
-  }
+  updateMainButton();
 }
 
 export function setupDictation() {
   if (!isSpeechRecognitionSupported()) {
     updateMicButtonUI();
-    setStatus('Dictado no disponible en este navegador. El texto a voz sí funciona.');
+    setStatus('Aquí no hay dictado por voz, pero puedes escribir y escuchar.');
     return;
   }
   updateMicButtonUI();
@@ -74,6 +59,12 @@ export function finalizeSession(sessionId) {
   isStopping = false;
   clearStopFallbackTimer();
 
+  if (sessionStarted) {
+    sessionStarted = false;
+    vibrate([15, 60, 15]);
+    keepAwake(false);
+  }
+
   const stitchedFinals = stitchSpeechTranscripts(sessionFinalChunks);
   const rawFinal = (state.interimTranscript || stitchedFinals || '').trim();
   const finalText = rawFinal ? stitchSpeechTranscripts([rawFinal]) : '';
@@ -81,7 +72,7 @@ export function finalizeSession(sessionId) {
 
   if (state.isDictating && finalText) {
     addMessage({ kind: 'dict', text: finalText });
-    setStatus('Dictado guardado.');
+    setStatus('Dictado guardado. Tócalo si quieres corregirlo.');
   } else if (state.messages.length === 0) {
     // Si no hubo voz y la conversación estaba vacía, restaurar el estado vacío
     renderChatThread();
@@ -95,7 +86,7 @@ export function finalizeSession(sessionId) {
 
 export function startDictation() {
   if (!isSpeechRecognitionSupported()) {
-    setStatus('Dictado no disponible en este navegador. El texto a voz sí funciona.');
+    setStatus('El dictado no está disponible aquí. Prueba con Chrome o con la app de Android.', true);
     return;
   }
 
@@ -128,9 +119,12 @@ export function startDictation() {
     rec.onstart = () => {
       if (sessionId !== currentSessionId || sessionSaved) return;
       state.isDictating = true;
+      sessionStarted = true;
+      vibrate(25);
+      keepAwake(true);
       updateMicButtonUI();
       renderLiveBubble('');
-      setStatus('Escuchando… habla con naturalidad.');
+      setStatus('Te escucho. Toca el cuadrado para terminar.');
     };
 
     rec.onresult = (event) => {

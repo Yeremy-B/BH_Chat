@@ -62,7 +62,7 @@ Accede mediante el ícono de deslizadores en la cabecera para configurar:
 
 ### 📱 7. PWA & Modo Offline
 - **Instalable**: Compatible como aplicación de escritorio y móvil en Android e iOS.
-- **Service Worker (`bh-chat-v3.5.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
+- **Service Worker (`bh-chat-v3.6.0`)**: Pre-cachea automáticamente los recursos del shell y los assets generados por el build (`precache-manifest.json`) en la primera visita, permitiendo que la aplicación cargue con todos sus estilos y funcionalidades sin conexión a internet.
 
 ### 🎨 8. Diseño Editorial y Accesibilidad
 - **Tipografías**: **Bricolage Grotesque** para títulos y **Figtree** para el cuerpo de texto.

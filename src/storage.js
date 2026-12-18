@@ -5,8 +5,19 @@ export const MAX_MESSAGES = 200;
 export const DEFAULT_SETTINGS = {
   voice: 'auto',
   rate: 1.0,
-  dictationLang: 'es-CL'
+  pitch: 1.0,
+  dictationLang: 'es-CL',
+  textSize: 'm',
+  vibrate: true
 };
+
+export const TEXT_SIZES = ['m', 'l', 'xl'];
+
+function clampNumber(value, min, max, fallback) {
+  const n = typeof value === 'number' ? value : Number.NaN;
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
 
 /**
  * Deja solo los mensajes con estructura válida y como máximo los 200 más recientes.
@@ -68,9 +79,12 @@ export function clearMessagesStorage() {
 export function sanitizeSettings(parsed) {
   const src = parsed && typeof parsed === 'object' ? parsed : {};
   return {
-    voice: typeof src.voice === 'string' ? src.voice : DEFAULT_SETTINGS.voice,
-    rate: typeof src.rate === 'number' && Number.isFinite(src.rate) ? src.rate : DEFAULT_SETTINGS.rate,
-    dictationLang: typeof src.dictationLang === 'string' ? src.dictationLang : DEFAULT_SETTINGS.dictationLang
+    voice: typeof src.voice === 'string' && src.voice ? src.voice : DEFAULT_SETTINGS.voice,
+    rate: clampNumber(src.rate, 0.5, 2, DEFAULT_SETTINGS.rate),
+    pitch: clampNumber(src.pitch, 0.5, 2, DEFAULT_SETTINGS.pitch),
+    dictationLang: typeof src.dictationLang === 'string' && src.dictationLang ? src.dictationLang : DEFAULT_SETTINGS.dictationLang,
+    textSize: TEXT_SIZES.includes(src.textSize) ? src.textSize : DEFAULT_SETTINGS.textSize,
+    vibrate: typeof src.vibrate === 'boolean' ? src.vibrate : DEFAULT_SETTINGS.vibrate
   };
 }
 

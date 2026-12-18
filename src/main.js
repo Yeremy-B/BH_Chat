@@ -9,13 +9,17 @@ import '@fontsource/figtree/latin-600.css';
 import '@fontsource/figtree/latin-700.css';
 import { state, initElements } from './state.js';
 import { loadMessages, loadSettings } from './storage.js';
-import { initTheme } from './theme.js';
+import { initTheme, applyTextSize } from './theme.js';
 import { setupTTS } from './tts.js';
 import { setupDictation } from './dictation.js';
 import { renderChatThread, scrollToBottom } from './chat.js';
 import { setupUIEvents, syncSettingsUI } from './ui.js';
 import { setupPhrases } from './phrases.js';
 import { setupBackup } from './backup.js';
+import { setupLayers } from './layers.js';
+import { setupMessageMenu } from './message-menu.js';
+import { setupDevice } from './device.js';
+import { updateMainButton } from './composer.js';
 
 (async function init() {
   // 1. Inicializar referencias al DOM
@@ -26,6 +30,7 @@ import { setupBackup } from './backup.js';
 
   // 3. Cargar ajustes guardados
   state.settings = loadSettings();
+  applyTextSize(state.settings.textSize);
   syncSettingsUI();
 
   // 4. Inicializar motores de Voz (TTS y Dictado)
@@ -33,7 +38,10 @@ import { setupBackup } from './backup.js';
   setupDictation();
 
   // 5. Vincular eventos de la interfaz
+  setupLayers();
+  setupDevice();
   setupUIEvents();
+  setupMessageMenu();
   setupBackup();
 
   // 6. Cargar mensajes del historial y renderizar hilo
@@ -41,6 +49,7 @@ import { setupBackup } from './backup.js';
   state.messages = loadMessages();
   renderChatThread();
   scrollToBottom(false);
+  updateMainButton();
 
   // 7. Registro de Service Worker para capacidades PWA offline
   // En la app Android los archivos ya van dentro del APK: no hace falta Service Worker

@@ -1,8 +1,7 @@
 import { state, el } from './state.js';
 import { saveMessages, clearMessagesStorage, MAX_MESSAGES } from './storage.js';
-import { uid, formatTime, formatDayLabel, dayKey } from './utils.js';
+import { uid, formatTime, formatDayLabel, dayKey, findMatches } from './utils.js';
 import { speakText, stopSpeaking, pauseSpeaking, resumeSpeaking } from './tts.js';
-import { isPhrasePinned, togglePhrase } from './phrases.js';
 
 let statusTimeout = null;
 let statusToken = 0;
@@ -12,6 +11,11 @@ let statusToken = 0;
  * (p. ej. "Deshacer") y el aviso permanece unos segundos más.
  */
 export function setStatus(msg, isError = false, action = null) {
+  // Copia del aviso dentro del menú lateral, para verlo sin cerrarlo (p. ej. al respaldar)
+  if (el.panelStatus) {
+    el.panelStatus.textContent = msg || '';
+    el.panelStatus.classList.toggle('error', Boolean(isError));
+  }
   if (!el.statusLine) return;
   clearTimeout(statusTimeout);
   el.statusLine.textContent = '';
@@ -107,14 +111,54 @@ export function removeLiveBubble() {
   }
 }
 
+function appendHighlighted(node, text, query) {
+  const ranges = query ? findMatches(text, query) : [];
+  if (!ranges.length) {
+    node.textContent = text;
+    return;
+  }
+  let pos = 0;
+  for (const [a, b] of ranges) {
+    if (a > pos) node.appendChild(document.createTextNode(text.slice(pos, a)));
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(a, b);
+    node.appendChild(mark);
+    pos = b;
+  }
+  if (pos < text.length) node.appendChild(document.createTextNode(text.slice(pos)));
+}
+
+export function kindLabel(kind) {
+  return kind === 'dict' ? 'Dictado' : 'Texto a voz';
+}
+
+/** Mensajes que se ven ahora: todos, o solo los que coinciden con la búsqueda. */
+export function visibleMessages() {
+  const q = (state.query || '').trim();
+  if (!q) return state.messages;
+  return state.messages.filter((m) => findMatches(m.text, q).length > 0);
+}
+
+function renderSearchInfo(count) {
+  const searching = Boolean((state.query || '').trim());
+  if (el.searchCount) {
+    el.searchCount.textContent = searching ? `${count} de ${state.messages.length}` : '';
+  }
+  return searching;
+}
+
 /**
  * Renderiza el hilo completo de mensajes usando textContent de forma segura.
+ * Tocar un mensaje abre su menú (Escuchar, Mostrar en grande, Copiar, Corregir, Frase, Borrar).
  */
 export function renderChatThread() {
   if (!el.chatThread) return;
 
   removeLiveBubble();
   el.chatThread.innerHTML = '';
+
+  const list = visibleMessages();
+  const searching = renderSearchInfo(list.length);
 
   if (state.messages.length === 0) {
     if (el.emptyState) {
@@ -128,11 +172,20 @@ export function renderChatThread() {
     el.emptyState.style.display = 'none';
   }
 
+  if (searching && list.length === 0) {
+    const nr = document.createElement('p');
+    nr.className = 'no-results';
+    nr.textContent = 'No hay mensajes con esas palabras.';
+    el.chatThread.appendChild(nr);
+    return;
+  }
+
   const fragment = document.createDocumentFragment();
   const now = Date.now();
+  const query = searching ? state.query.trim() : '';
   let lastDay = null;
 
-  state.messages.forEach((msg) => {
+  list.forEach((msg) => {
     const currentDay = dayKey(msg.ts);
     if (currentDay !== lastDay) {
       const sep = document.createElement('div');
@@ -143,11 +196,6 @@ export function renderChatThread() {
       sep.appendChild(sepLabel);
       fragment.appendChild(sep);
       lastDay = currentDay;
-    }
-
-    if (state.editingMessageId === msg.id) {
-      fragment.appendChild(renderEditingBubble(msg));
-      return;
     }
 
     const bubble = document.createElement('div');
@@ -162,19 +210,22 @@ export function renderChatThread() {
       }
     }
 
-    // Texto con textContent para prevención de XSS
+    // Texto (tocarlo abre el menú del mensaje). textContent / nodos de texto: sin riesgo de XSS
     const textDiv = document.createElement('div');
     textDiv.className = 'bubble-text';
-    textDiv.textContent = msg.text;
+    textDiv.setAttribute('role', 'button');
+    textDiv.setAttribute('tabindex', '0');
+    textDiv.setAttribute('aria-label', `${kindLabel(msg.kind)}: ${msg.text.slice(0, 80)}. Toca para ver opciones.`);
+    appendHighlighted(textDiv, msg.text, query);
     bubble.appendChild(textDiv);
 
-    // Metadata: etiqueta y hora
+    // Metadata: etiqueta, hora y botones Escuchar y Más
     const metaDiv = document.createElement('div');
     metaDiv.className = 'bubble-meta';
 
     const tagSpan = document.createElement('span');
     tagSpan.className = 'bubble-tag';
-    tagSpan.textContent = msg.kind === 'dict' ? 'Dictado' : 'Texto a voz';
+    tagSpan.textContent = kindLabel(msg.kind);
 
     const timeSpan = document.createElement('span');
     timeSpan.className = 'bubble-time';
@@ -185,16 +236,14 @@ export function renderChatThread() {
     if (msg.edited) {
       const editedSpan = document.createElement('span');
       editedSpan.className = 'bubble-edited';
-      editedSpan.textContent = '· editado';
+      editedSpan.textContent = '· corregido';
       metaDiv.appendChild(editedSpan);
     }
-    bubble.appendChild(metaDiv);
 
-    // Acciones: Escuchar (o Pausar/Continuar), Copiar, Borrar
-    const actionsDiv = document.createElement('div');
-    actionsDiv.className = 'bubble-actions';
+    const spacer = document.createElement('span');
+    spacer.className = 'bubble-meta-spacer';
+    metaDiv.appendChild(spacer);
 
-    // 1. Escuchar / Pausar / Continuar
     const listenBtn = document.createElement('button');
     listenBtn.type = 'button';
     listenBtn.className = 'bubble-action-btn btn-listen';
@@ -209,80 +258,37 @@ export function renderChatThread() {
       listenBtn.textContent = '🔊 Escuchar';
       listenBtn.setAttribute('aria-label', `Escuchar mensaje: ${snippet}`);
     }
+    metaDiv.appendChild(listenBtn);
 
-    listenBtn.addEventListener('click', () => {
-      if (state.speakingMessageId === msg.id) {
-        if (state.ttsStatus === 'speaking') {
-          pauseSpeaking();
-        } else if (state.ttsStatus === 'paused') {
-          resumeSpeaking();
-        } else {
-          speakText(msg.text, msg.id);
-        }
-      } else {
-        speakText(msg.text, msg.id);
-      }
-    });
-    actionsDiv.appendChild(listenBtn);
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'bubble-action-btn btn-more';
+    moreBtn.textContent = '⋯';
+    moreBtn.setAttribute('aria-label', `Más opciones del mensaje: ${snippet}`);
+    metaDiv.appendChild(moreBtn);
 
-    // 2. Copiar
-    const copyBtn = document.createElement('button');
-    copyBtn.type = 'button';
-    copyBtn.className = 'bubble-action-btn btn-copy';
-    copyBtn.setAttribute('aria-label', 'Copiar mensaje al portapapeles');
-    copyBtn.textContent = '📋 Copiar';
-    copyBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(msg.text);
-        const originalText = copyBtn.textContent;
-        copyBtn.textContent = '✓ Copiado';
-        copyBtn.classList.add('copied');
-        setTimeout(() => {
-          copyBtn.textContent = originalText;
-          copyBtn.classList.remove('copied');
-        }, 1800);
-      } catch (err) {
-        setStatus('No se pudo copiar al portapapeles.', true);
-      }
-    });
-    actionsDiv.appendChild(copyBtn);
-
-    // 3. Editar (útil para corregir dictados)
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'bubble-action-btn btn-edit';
-    editBtn.setAttribute('aria-label', `Editar mensaje: ${snippet}`);
-    editBtn.textContent = '✏️ Editar';
-    editBtn.addEventListener('click', () => startEditing(msg.id));
-    actionsDiv.appendChild(editBtn);
-
-    // 4. Fijar como frase rápida
-    const pinned = isPhrasePinned(msg.text);
-    const pinBtn = document.createElement('button');
-    pinBtn.type = 'button';
-    pinBtn.className = 'bubble-action-btn btn-pin' + (pinned ? ' pinned' : '');
-    pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
-    pinBtn.setAttribute('aria-label', pinned ? 'Quitar de frases rápidas' : 'Fijar como frase rápida');
-    pinBtn.textContent = pinned ? '★ Fijada' : '☆ Fijar';
-    pinBtn.addEventListener('click', () => togglePhrase(msg.text));
-    actionsDiv.appendChild(pinBtn);
-
-    // 5. Borrar
-    const deleteBtn = document.createElement('button');
-    deleteBtn.type = 'button';
-    deleteBtn.className = 'bubble-action-btn btn-delete';
-    deleteBtn.setAttribute('aria-label', 'Borrar mensaje');
-    deleteBtn.textContent = '🗑️ Borrar';
-    deleteBtn.addEventListener('click', () => {
-      deleteMessage(msg.id);
-    });
-    actionsDiv.appendChild(deleteBtn);
-
-    bubble.appendChild(actionsDiv);
+    bubble.appendChild(metaDiv);
     fragment.appendChild(bubble);
   });
 
   el.chatThread.appendChild(fragment);
+}
+
+/** Escucha, pausa o continúa la lectura de un mensaje. */
+export function toggleListen(id) {
+  const msg = state.messages.find((m) => m.id === id);
+  if (!msg) return;
+  if (state.speakingMessageId === msg.id) {
+    if (state.ttsStatus === 'speaking') {
+      pauseSpeaking();
+    } else if (state.ttsStatus === 'paused') {
+      resumeSpeaking();
+    } else {
+      speakText(msg.text, msg.id);
+    }
+  } else {
+    speakText(msg.text, msg.id);
+  }
 }
 
 export function addMessage({ kind, text }) {
@@ -302,110 +308,37 @@ export function addMessage({ kind, text }) {
   }
 
   saveMessages(state.messages);
+  // Un mensaje nuevo siempre se ve: si había una búsqueda, se limpia
+  if (state.query) {
+    state.query = '';
+    if (el.searchInput) el.searchInput.value = '';
+  }
   renderChatThread();
   scrollToBottom(true);
   return msg;
 }
 
-function renderEditingBubble(msg) {
-  const bubble = document.createElement('div');
-  bubble.className = `chat-bubble editing ${msg.kind === 'dict' ? 'chat-bubble-dict' : 'chat-bubble-tts'}`;
-  bubble.dataset.id = msg.id;
-
-  const textarea = document.createElement('textarea');
-  textarea.className = 'bubble-edit-input';
-  textarea.value = msg.text;
-  textarea.rows = Math.min(8, Math.max(2, Math.ceil(msg.text.length / 38)));
-  textarea.maxLength = 4000;
-  textarea.setAttribute('aria-label', 'Editar texto del mensaje');
-  textarea.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      saveEdit(msg.id, textarea.value);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      cancelEditing();
-    }
-  });
-  bubble.appendChild(textarea);
-
-  const hint = document.createElement('div');
-  hint.className = 'bubble-edit-hint';
-  hint.textContent = 'Enter guarda · Shift+Enter nueva línea · Esc cancela';
-  bubble.appendChild(hint);
-
-  const actionsDiv = document.createElement('div');
-  actionsDiv.className = 'bubble-actions';
-
-  const saveBtn = document.createElement('button');
-  saveBtn.type = 'button';
-  saveBtn.className = 'bubble-action-btn btn-save';
-  saveBtn.textContent = '✓ Guardar';
-  saveBtn.addEventListener('click', () => saveEdit(msg.id, textarea.value));
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'bubble-action-btn btn-cancel';
-  cancelBtn.textContent = 'Cancelar';
-  cancelBtn.addEventListener('click', cancelEditing);
-
-  actionsDiv.appendChild(saveBtn);
-  actionsDiv.appendChild(cancelBtn);
-  bubble.appendChild(actionsDiv);
-
-  requestAnimationFrame(() => {
-    if (!textarea.isConnected || document.activeElement === textarea) return;
-    textarea.focus();
-    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-  });
-
-  return bubble;
-}
-
-export function startEditing(id) {
-  if (!state.messages.some((m) => m.id === id)) return;
-  if (state.speakingMessageId === id) stopSpeaking();
-  state.editingMessageId = id;
-  renderChatThread();
-}
-
-export function cancelEditing() {
-  if (!state.editingMessageId) return;
-  const id = state.editingMessageId;
-  state.editingMessageId = null;
-  renderChatThread();
-  focusMessageAction(id, '.btn-edit');
-}
-
-export function saveEdit(id, newText) {
+/**
+ * Corrige el texto de un mensaje. Devuelve false si el texto quedó vacío
+ * (para borrar está la opción Borrar, que se puede deshacer).
+ */
+export function updateMessageText(id, newText) {
   const clean = (newText || '').trim();
   const msg = state.messages.find((m) => m.id === id);
-  state.editingMessageId = null;
-  if (!msg) {
-    renderChatThread();
-    return;
-  }
+  if (!msg) return true;
   if (!clean) {
-    renderChatThread();
-    deleteMessage(id);
-    return;
+    setStatus('El mensaje no puede quedar vacío. Usa Borrar si quieres quitarlo.', true);
+    return false;
   }
   if (clean !== msg.text) {
-    msg.text = clean;
+    if (state.speakingMessageId === id) stopSpeaking();
+    msg.text = clean.slice(0, 4000);
     msg.edited = true;
     saveMessages(state.messages);
-    setStatus('Mensaje actualizado.');
+    renderChatThread();
+    setStatus('Mensaje corregido.');
   }
-  renderChatThread();
-  focusMessageAction(id, '.btn-edit');
-}
-
-function focusMessageAction(id, selector) {
-  if (!el.chatThread || typeof el.chatThread.querySelector !== 'function') return;
-  const bubble = el.chatThread.querySelector(`.chat-bubble[data-id="${CSS.escape(id)}"]`);
-  const btn = bubble && bubble.querySelector(selector);
-  if (btn) btn.focus({ preventScroll: true });
+  return true;
 }
 
 export function deleteMessage(id) {
@@ -413,9 +346,6 @@ export function deleteMessage(id) {
   if (index === -1) return;
   if (state.speakingMessageId === id) {
     stopSpeaking();
-  }
-  if (state.editingMessageId === id) {
-    state.editingMessageId = null;
   }
   const [removed] = state.messages.splice(index, 1);
   saveMessages(state.messages);
@@ -443,7 +373,6 @@ export function clearConversation() {
   stopSpeaking();
   const snapshot = state.messages.slice();
   state.messages = [];
-  state.editingMessageId = null;
   clearMessagesStorage();
   renderChatThread();
 

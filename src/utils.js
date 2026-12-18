@@ -252,3 +252,32 @@ export function conversationToText(messages, now = Date.now()) {
   }
   return lines.join('\n') + '\n';
 }
+
+/** Texto en minúsculas y sin tildes, para buscar sin importar acentos. */
+export function foldText(str) {
+  return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Busca `query` en `text` ignorando mayúsculas y tildes.
+ * Devuelve los tramos [inicio, fin) encontrados sobre el texto original.
+ */
+export function findMatches(text, query) {
+  const q = foldText(query).trim();
+  if (!q || !text) return [];
+  // Doblar carácter por carácter mantiene las posiciones alineadas con el original
+  const folded = Array.from(text).map((ch) => foldText(ch)).join('');
+  if (folded.length !== text.length) {
+    const idx = foldText(text).indexOf(q);
+    return idx >= 0 ? [[0, text.length]] : [];
+  }
+  const out = [];
+  let from = 0;
+  while (from <= folded.length - q.length) {
+    const idx = folded.indexOf(q, from);
+    if (idx < 0) break;
+    out.push([idx, idx + q.length]);
+    from = idx + q.length;
+  }
+  return out;
+}

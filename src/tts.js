@@ -120,10 +120,7 @@ export function populateVoices() {
       el.voiceSelect.innerHTML = '<option value="auto">Síntesis no disponible</option>';
       el.voiceSelect.disabled = true;
     }
-    if (el.sendTtsBtn) {
-      el.sendTtsBtn.disabled = true;
-      el.sendTtsBtn.title = 'Síntesis de voz no disponible en este navegador';
-    }
+    if (el.testVoiceBtn) el.testVoiceBtn.disabled = true;
     return;
   }
 
@@ -178,6 +175,11 @@ export function getActiveSession() {
 }
 
 export function updatePlaybackUI() {
+  if (el.stageSpeakBtn && el.stageSpeakBtn.classList) {
+    const stageOn = state.speakingMessageId === 'stage' && state.ttsStatus !== 'idle';
+    if (stageOn) el.stageSpeakBtn.classList.add('active');
+    else el.stageSpeakBtn.classList.remove('active');
+  }
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
   const bubbles = document.querySelectorAll('.chat-bubble');
   bubbles.forEach((b) => {
@@ -342,6 +344,7 @@ export function speakText(text, messageId = null) {
     pausedChunkIndex: 0,
     selectedVoice,
     rate: Number(state.settings.rate) || 1.0,
+    pitch: Number(state.settings.pitch) || 1.0,
     lang: selectedVoice?.lang || state.settings.dictationLang || 'es-ES',
     isPausingMobile: false
   };
@@ -373,6 +376,7 @@ export function speakText(text, messageId = null) {
     }
 
     utter.rate = activeSession.rate;
+    utter.pitch = activeSession.pitch;
 
     utter.onstart = () => {
       if (!activeSession || activeSession.utteranceId !== currentUtteranceId) return;
@@ -424,10 +428,7 @@ export function speakText(text, messageId = null) {
 
 export function setupTTS() {
   if (!('speechSynthesis' in window)) {
-    if (el.sendTtsBtn) {
-      el.sendTtsBtn.disabled = true;
-      el.sendTtsBtn.title = 'Síntesis de voz no compatible';
-    }
+    if (el.testVoiceBtn) el.testVoiceBtn.disabled = true;
     return;
   }
 

@@ -1,9 +1,14 @@
 import { state, el } from './state.js';
 import { saveSettings } from './storage.js';
-import { addMessage, clearConversation, setStatus } from './chat.js';
+import { addMessage, clearConversation, setStatus, renderChatThread, scrollToBottom } from './chat.js';
 import { conversationToText } from './utils.js';
 import { speakText, stopSpeaking, populateVoices } from './tts.js';
-import { toggleDictation, stopDictation } from './dictation.js';
+import { toggleDictation, startDictation, stopDictation, isSpeechRecognitionSupported } from './dictation.js';
+import { updateMainButton, currentMainMode } from './composer.js';
+import { openLayer, closeTopLayer, hasOpenLayer, isLayerOpen } from './layers.js';
+import { getThemePreference, setThemePreference, applyTextSize } from './theme.js';
+
+export const APP_VERSION = '3.6.0';
 
 export function autoResizeTextarea() {
   if (!el.composerTextarea) return;
@@ -16,6 +21,7 @@ export function resetComposerTextarea() {
   if (!el.composerTextarea) return;
   el.composerTextarea.value = '';
   el.composerTextarea.style.height = 'auto';
+  updateMainButton();
 }
 
 export function handleSendTts() {
@@ -26,18 +32,38 @@ export function handleSendTts() {
     el.composerTextarea.focus();
     return;
   }
+  // Leer en voz alta corta un dictado en curso
+  if (state.isDictating) stopDictation();
 
   // 1. Agregar mensaje tipo 'tts'
   const msg = addMessage({ kind: 'tts', text });
 
   // 2. Limpiar campo y restablecer tamaño
   resetComposerTextarea();
-  el.composerTextarea.focus();
 
   // 3. Reproducir inmediatamente en voz alta
-  if (msg) {
-    speakText(msg.text, msg.id);
+  if (!msg) return;
+  if (!('speechSynthesis' in window)) {
+    setStatus('Este navegador no puede leer en voz alta, pero el mensaje quedó guardado.', true);
+    return;
   }
+  speakText(msg.text, msg.id);
+}
+
+/** Botón principal: dicta, dice en voz alta o termina el dictado según el momento. */
+export function handleMainButton() {
+  const mode = currentMainMode();
+  if (mode === 'stop') {
+    stopDictation();
+  } else if (mode === 'speak') {
+    handleSendTts();
+  } else if (!isSpeechRecognitionSupported()) {
+    setStatus('El dictado no está disponible aquí. Escribe y toca el parlante para escucharlo.', true);
+    el.composerTextarea?.focus();
+  } else {
+    startDictation();
+  }
+  updateMainButton();
 }
 
 /**
@@ -82,80 +108,79 @@ export async function exportConversation() {
   }
 }
 
-export function toggleSettingsPanel() {
-  if (!el.settingsPanel) return;
-  const isOpen = el.settingsPanel.classList.contains('open');
-  if (isOpen) {
-    closeSettingsPanel();
-  } else {
-    openSettingsPanel();
-  }
-}
+// ---------- Menú lateral de ajustes ----------
 
 export function openSettingsPanel() {
-  if (!el.settingsPanel) return;
+  if (!el.settingsPanel || isLayerOpen(el.settingsPanel)) return;
   populateVoices();
-  el.settingsPanel.classList.add('open');
+  syncSettingsUI();
+  openLayer(el.settingsPanel, () => {
+    el.settingsBtn?.setAttribute('aria-expanded', 'false');
+  });
   el.settingsBtn?.setAttribute('aria-expanded', 'true');
+  el.settingsCloseBtn?.focus();
 }
 
 export function closeSettingsPanel() {
-  if (!el.settingsPanel) return;
-  el.settingsPanel.classList.remove('open');
-  el.settingsBtn?.setAttribute('aria-expanded', 'false');
+  if (el.settingsPanel && isLayerOpen(el.settingsPanel)) closeTopLayer();
 }
+
+export function toggleSettingsPanel() {
+  if (el.settingsPanel && isLayerOpen(el.settingsPanel)) closeSettingsPanel();
+  else openSettingsPanel();
+}
+
+function updateSetting(key, value) {
+  state.settings = { ...state.settings, [key]: value };
+  saveSettings(state.settings);
+  if (key === 'textSize') applyTextSize(value);
+  syncSettingsUI();
+}
+
+// ---------- Búsqueda ----------
+
+export function openSearch() {
+  if (!el.searchBar) return;
+  el.searchBar.hidden = false;
+  el.searchBtn?.setAttribute('aria-expanded', 'true');
+  el.searchInput?.focus();
+}
+
+export function closeSearch() {
+  if (!el.searchBar) return;
+  el.searchBar.hidden = true;
+  el.searchBtn?.setAttribute('aria-expanded', 'false');
+  state.query = '';
+  if (el.searchInput) el.searchInput.value = '';
+  renderChatThread();
+  scrollToBottom(false);
+}
+
+// ---------- Eventos ----------
 
 export function setupUIEvents() {
   // Evitar que el formulario recargue la página (antes era un onsubmit en línea, que la CSP bloquea)
-  if (el.composerForm) {
-    el.composerForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      handleSendTts();
-    });
-  }
+  el.composerForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    handleMainButton();
+  });
 
-  // Auto-crecimiento del textarea
   if (el.composerTextarea) {
-    el.composerTextarea.addEventListener('input', autoResizeTextarea);
+    el.composerTextarea.addEventListener('input', () => {
+      autoResizeTextarea();
+      updateMainButton();
+    });
 
-    // Enter envía, Shift+Enter añade salto de línea
+    // Enter dice el texto en voz alta, Shift+Enter añade salto de línea
     el.composerTextarea.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         handleSendTts();
       }
     });
   }
 
-  // Botón Parlante (enviar y leer en voz alta)
-  if (el.sendTtsBtn) {
-    el.sendTtsBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      handleSendTts();
-    });
-  }
-
-  // Botón Micrófono (dictado)
-  if (el.micBtn) {
-    el.micBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      toggleDictation();
-    });
-  }
-
-  // Botón de Vaciar Conversación
-  if (el.clearChatBtn) {
-    el.clearChatBtn.addEventListener('click', () => {
-      stopDictation();
-      stopSpeaking();
-      clearConversation();
-    });
-  }
-
-  // Botón de Exportar conversación
-  if (el.exportBtn) {
-    el.exportBtn.addEventListener('click', exportConversation);
-  }
+  // El botón principal es type="submit": su toque llega por el evento submit del formulario
 
   // Atajo: Ctrl/Cmd + Shift + M inicia o detiene el dictado
   document.addEventListener('keydown', (e) => {
@@ -165,70 +190,87 @@ export function setupUIEvents() {
     }
   });
 
-  // Botón de Ajustes (deslizadores)
-  if (el.settingsBtn) {
-    el.settingsBtn.addEventListener('click', toggleSettingsPanel);
-  }
-
-  if (el.settingsCloseBtn) {
-    el.settingsCloseBtn.addEventListener('click', closeSettingsPanel);
-  }
-
-  // Tecla Escape: detiene lectura/pausa y cierra ajustes si está abierto
+  // Escape: cierra la capa de arriba; si no hay, detiene la lectura, el dictado o la búsqueda
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (el.settingsPanel && el.settingsPanel.classList.contains('open')) {
-        closeSettingsPanel();
-      }
+    if (e.key !== 'Escape') return;
+    if (hasOpenLayer()) {
+      closeTopLayer();
+    } else if (state.ttsStatus !== 'idle') {
       stopSpeaking();
+    } else if (state.isDictating) {
+      stopDictation();
+    } else if (el.searchBar && !el.searchBar.hidden) {
+      closeSearch();
     }
   });
 
-  document.addEventListener('click', (e) => {
-    if (
-      el.settingsPanel &&
-      el.settingsPanel.classList.contains('open') &&
-      !el.settingsPanel.contains(e.target) &&
-      el.settingsBtn &&
-      !el.settingsBtn.contains(e.target)
-    ) {
-      closeSettingsPanel();
-    }
+  // Búsqueda
+  el.searchBtn?.addEventListener('click', () => (el.searchBar.hidden ? openSearch() : closeSearch()));
+  el.searchCloseBtn?.addEventListener('click', closeSearch);
+  el.searchInput?.addEventListener('input', () => {
+    state.query = el.searchInput.value;
+    renderChatThread();
   });
 
-  // Cambio de ajustes: Voz
-  if (el.voiceSelect) {
-    el.voiceSelect.addEventListener('change', () => {
-      state.settings.voice = el.voiceSelect.value;
-      saveSettings(state.settings);
-    });
-  }
+  // Menú lateral de ajustes
+  el.settingsBtn?.addEventListener('click', toggleSettingsPanel);
+  el.settingsCloseBtn?.addEventListener('click', closeSettingsPanel);
+  el.settingsPanel?.addEventListener('click', (e) => {
+    if (e.target === el.settingsPanel) closeSettingsPanel();
+  });
 
-  // Cambio de ajustes: Velocidad
-  if (el.speedSelect) {
-    el.speedSelect.addEventListener('change', () => {
-      state.settings.rate = parseFloat(el.speedSelect.value) || 1.0;
-      saveSettings(state.settings);
+  document.querySelectorAll('.segmented').forEach((group) => {
+    group.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-value]');
+      if (!b) return;
+      if (group.dataset.setting === 'theme') {
+        setThemePreference(b.dataset.value);
+        syncSettingsUI();
+      } else {
+        updateSetting(group.dataset.setting, b.dataset.value);
+      }
     });
-  }
+  });
 
-  // Cambio de ajustes: Idioma de dictado
-  if (el.dictationLangSelect) {
-    el.dictationLangSelect.addEventListener('change', () => {
-      state.settings.dictationLang = el.dictationLangSelect.value;
-      saveSettings(state.settings);
-    });
-  }
+  el.vibrateInput?.addEventListener('change', () => updateSetting('vibrate', el.vibrateInput.checked));
+  el.rateInput?.addEventListener('input', () => updateSetting('rate', Number(el.rateInput.value)));
+  el.pitchInput?.addEventListener('input', () => updateSetting('pitch', Number(el.pitchInput.value)));
+  el.voiceSelect?.addEventListener('change', () => updateSetting('voice', el.voiceSelect.value));
+  el.dictationLangSelect?.addEventListener('change', () => updateSetting('dictationLang', el.dictationLangSelect.value));
+  el.testVoiceBtn?.addEventListener('click', () => {
+    const english = (state.settings.dictationLang || '').startsWith('en');
+    speakText(english ? 'Hi! This is how my voice sounds.' : 'Hola, así suena mi voz en BH Chat.', 'test');
+  });
+
+  // Exportar como texto y vaciar conversación (ahora dentro del menú lateral)
+  el.exportBtn?.addEventListener('click', exportConversation);
+  el.clearChatBtn?.addEventListener('click', () => {
+    stopDictation();
+    stopSpeaking();
+    closeSettingsPanel();
+    clearConversation();
+  });
 }
 
 export function syncSettingsUI() {
-  if (el.speedSelect) {
-    el.speedSelect.value = String(state.settings.rate || 1.0);
+  const s = state.settings;
+  const values = { theme: getThemePreference(), textSize: s.textSize || 'm' };
+  document.querySelectorAll('.segmented').forEach((group) => {
+    const current = values[group.dataset.setting];
+    group.querySelectorAll('button[data-value]').forEach((b) => {
+      const on = b.dataset.value === current;
+      b.setAttribute('aria-checked', String(on));
+      b.classList.toggle('on', on);
+    });
+  });
+  if (el.vibrateInput) el.vibrateInput.checked = Boolean(s.vibrate);
+  if (el.rateInput) el.rateInput.value = String(s.rate || 1);
+  if (el.rateOut) el.rateOut.textContent = `${Number(s.rate || 1).toFixed(1)}×`;
+  if (el.pitchInput) el.pitchInput.value = String(s.pitch || 1);
+  if (el.pitchOut) el.pitchOut.textContent = Number(s.pitch || 1).toFixed(1);
+  if (el.dictationLangSelect) el.dictationLangSelect.value = s.dictationLang || 'es-CL';
+  if (el.voiceSelect && el.voiceSelect.options.length) {
+    el.voiceSelect.value = [...el.voiceSelect.options].some((o) => o.value === s.voice) ? s.voice : 'auto';
   }
-  if (el.dictationLangSelect) {
-    el.dictationLangSelect.value = state.settings.dictationLang || 'es-CL';
-  }
-  if (el.voiceSelect) {
-    el.voiceSelect.value = state.settings.voice || 'auto';
-  }
+  if (el.appVersion) el.appVersion.textContent = `v${APP_VERSION}`;
 }

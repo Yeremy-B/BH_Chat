@@ -9,27 +9,26 @@ export const state = {
   interimTranscript: '',
   voices: [],
   phrases: [],
-  editingMessageId: null
+  editingPhrases: false,
+  query: '',
+  sheetMessageId: null,
+  stageText: ''
 };
 
 export const el = {};
 
+const IDS = [
+  'chatThread', 'composerForm', 'composerTextarea', 'mainBtn', 'statusLine',
+  'settingsBtn', 'settingsPanel', 'settingsCloseBtn', 'voiceSelect', 'rateInput', 'rateOut',
+  'pitchInput', 'pitchOut', 'testVoiceBtn', 'dictationLangSelect', 'vibrateInput',
+  'clearChatBtn', 'emptyState', 'exportBtn', 'quickPhrases', 'appVersion', 'panelStatus',
+  'searchBtn', 'searchBar', 'searchInput', 'searchCount', 'searchCloseBtn',
+  'msgSheet', 'msgSheetTitle', 'msgPreview', 'msgActions', 'editBox', 'editInput', 'editSaveBtn', 'editCancelBtn',
+  'stage', 'stageBody', 'stageText', 'stageFlipBtn', 'stageSpeakBtn', 'stageCloseBtn'
+];
+
 export function initElements() {
-  el.chatThread = document.getElementById('chatThread');
-  el.composerForm = document.getElementById('composerForm');
-  el.composerTextarea = document.getElementById('composerTextarea');
-  el.micBtn = document.getElementById('micBtn');
-  el.sendTtsBtn = document.getElementById('sendTtsBtn');
-  el.statusLine = document.getElementById('statusLine');
-  el.settingsBtn = document.getElementById('settingsBtn');
-  el.settingsPanel = document.getElementById('settingsPanel');
-  el.settingsCloseBtn = document.getElementById('settingsCloseBtn');
-  el.voiceSelect = document.getElementById('voiceSelect');
-  el.speedSelect = document.getElementById('speedSelect');
-  el.dictationLangSelect = document.getElementById('dictationLangSelect');
-  el.clearChatBtn = document.getElementById('clearChatBtn');
-  el.emptyState = document.getElementById('emptyState');
-  el.themeToggleBtn = document.getElementById('themeToggleBtn');
-  el.exportBtn = document.getElementById('exportBtn');
-  el.quickPhrases = document.getElementById('quickPhrases');
+  IDS.forEach((id) => {
+    el[id] = document.getElementById(id);
+  });
 }

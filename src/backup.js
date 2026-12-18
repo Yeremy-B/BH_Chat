@@ -112,11 +112,12 @@ export function applyPendingImport() {
 
   const result = mergeMessages(state.messages, messages);
   state.messages = result.messages;
-  state.editingMessageId = null;
   saveMessages(state.messages);
 
   if (settings) {
-    state.settings = { ...state.settings, ...settings };
+    // Se traen voz, velocidad, tono e idioma; el tamaño de letra y la vibración de este teléfono se mantienen
+    const { voice, rate, pitch, dictationLang } = settings;
+    state.settings = { ...state.settings, voice, rate, pitch, dictationLang };
     saveSettings(state.settings);
     syncSettingsUI();
   }
