@@ -4,12 +4,13 @@ android {
     namespace = "com.bhchat.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.bhchat.app"
+        // ID distinto: BH Chat 2 se instala junto a la BH Chat original sin reemplazarla
+        applicationId "com.bhchat.claude"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // En GitHub Actions cada compilación aumenta el código de versión
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int)
-        versionName "3.5.0"
+        versionName "4.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const swSource = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 describe('Service Worker (public/sw.js)', () => {
   test('toda llamada a caches.match ignora Vary para encontrar assets precacheados', () => {
@@ -14,8 +15,8 @@ describe('Service Worker (public/sw.js)', () => {
     assert.match(swSource, /MATCH_OPTS\s*=\s*\{\s*ignoreVary:\s*true\s*\}/);
   });
 
-  test('CACHE_NAME y comentario de versión están actualizados a v3.5.0', () => {
-    assert.match(swSource, /CACHE_NAME\s*=\s*['"]bh-chat-v3\.5\.0['"]/);
-    assert.match(swSource, /\/\/\s*BH Chat Service Worker v3\.5\.0/);
+  test('la versión de la caché coincide con package.json', () => {
+    assert.ok(swSource.includes(`const CACHE_NAME = 'bh-chat2-v${pkg.version}';`));
+    assert.ok(swSource.includes(`// BH Chat 2 Service Worker v${pkg.version}`));
   });
 });

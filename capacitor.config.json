@@ -1,9 +1,9 @@
 {
-  "appId": "com.bhchat.app",
-  "appName": "BH Chat",
+  "appId": "com.bhchat.claude",
+  "appName": "BH Chat 2",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#EFF1EC"
+    "backgroundColor": "#F3F1EA"
   },
   "plugins": {
     "SystemBars": {

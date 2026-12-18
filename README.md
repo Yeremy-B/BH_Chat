@@ -1,3 +1,19 @@
+# BH Chat 2 (rama `version-claude`)
+
+Esta rama es una versión nueva de BH Chat, hecha por Claude a partir de la original. La original sigue intacta en `main`.
+
+**Qué cambia**
+- Un solo botón principal: micrófono con el cuadro vacío, parlante cuando hay texto, cuadrado para detener.
+- Toca cualquier mensaje para abrir un menú: Escuchar, Mostrar en grande, Copiar, Corregir, Guardar como frase y Borrar (con deshacer).
+- **Mostrar en grande**: el texto a pantalla completa, con letra que se ajusta sola, botón Girar (para mostrarlo a quien está al frente) y pantalla siempre encendida.
+- Frases rápidas editables, búsqueda en la conversación, tamaño de letra, vibración al dictar, voz, velocidad y tono.
+- El botón Atrás de Android cierra menús y paneles en vez de salir de la app.
+- Respaldo compatible con la versión anterior; la primera vez trae los mensajes guardados de BH Chat si están en el mismo navegador.
+
+**Instalar el APK de prueba**: en GitHub, pestaña Actions, abre la última ejecución de "APK Android" de la rama `version-claude` y descarga el artefacto `BH-Chat-apk`. Se instala como **BH Chat 2** (`com.bhchat.claude`), al lado de la app original, sin reemplazarla.
+
+---
+
 # 🎙️ BH Chat
 
 > **Dictado y texto a voz**  

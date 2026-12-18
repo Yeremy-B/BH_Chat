@@ -237,7 +237,7 @@ export function formatDayLabel(ts, now = Date.now()) {
  */
 export function conversationToText(messages, now = Date.now()) {
   if (!Array.isArray(messages) || messages.length === 0) return '';
-  const lines = ['BH Chat — Conversación exportada', ''];
+  const lines = ['BH Chat 2 — Conversación exportada', ''];
   let lastDay = null;
   for (const m of messages) {
     if (!m || typeof m.text !== 'string') continue;
@@ -251,4 +251,99 @@ export function conversationToText(messages, now = Date.now()) {
     lines.push(`[${formatTime(m.ts)}] ${label}: ${m.text}`);
   }
   return lines.join('\n') + '\n';
+}
+
+/**
+ * Divide un texto en fragmentos cortos (frases) para leerlo en voz alta.
+ * Fragmentos cortos evitan que Chrome corte las lecturas largas y permiten pausar
+ * y continuar en cualquier motor (escritorio, móvil y Android nativo).
+ */
+export function splitTextForSpeech(text, maxChunkLen = 200) {
+  const clean = (text || '').trim();
+  if (!clean) return [];
+  if (clean.length <= maxChunkLen) return [clean];
+
+  // Solo corta en signos (. ? ! ; :) si van seguidos de espacio, salto de línea o fin de texto,
+  // o en saltos de línea, para no romper números ("3.500.000", "10:30", "1,5") ni URLs ("www.duoc.cl").
+  const sentenceDelim = /([.?!;:]+)(?=\s|$)|\n+/g;
+  const parts = clean.split(sentenceDelim);
+  const rawSentences = [];
+
+  for (let i = 0; i < parts.length; i += 2) {
+    const textPart = parts[i] || '';
+    const delimPart = parts[i + 1] || '';
+    const full = (textPart + delimPart).trim();
+    if (full) rawSentences.push(full);
+  }
+
+  const chunks = [];
+  let current = '';
+
+  for (const sentence of rawSentences) {
+    if (sentence.length > maxChunkLen) {
+      if (current) {
+        chunks.push(current.trim());
+        current = '';
+      }
+      const words = sentence.split(/\s+/).filter(Boolean);
+      let wordChunk = '';
+      for (const w of words) {
+        if (w.length > maxChunkLen) {
+          if (wordChunk) {
+            chunks.push(wordChunk.trim());
+            wordChunk = '';
+          }
+          chunks.push(w);
+        } else if ((wordChunk ? wordChunk + ' ' + w : w).length <= maxChunkLen) {
+          wordChunk = (wordChunk ? wordChunk + ' ' : '') + w;
+        } else {
+          if (wordChunk) chunks.push(wordChunk.trim());
+          wordChunk = w;
+        }
+      }
+      if (wordChunk) {
+        current = wordChunk;
+      }
+    } else if ((current ? current + ' ' + sentence : sentence).length <= maxChunkLen) {
+      current = (current ? current + ' ' : '') + sentence;
+    } else {
+      if (current) chunks.push(current.trim());
+      current = sentence;
+    }
+  }
+
+  if (current && current.trim()) {
+    chunks.push(current.trim());
+  }
+
+  return chunks.length > 0 ? chunks : [clean];
+}
+
+/** Texto en minúsculas y sin tildes, para buscar sin importar acentos. */
+export function foldText(str) {
+  return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Busca `query` en `text` ignorando mayúsculas y tildes.
+ * Devuelve los tramos [inicio, fin) encontrados sobre el texto original.
+ */
+export function findMatches(text, query) {
+  const q = foldText(query).trim();
+  if (!q || !text) return [];
+  // Doblar carácter por carácter mantiene las posiciones alineadas con el original
+  const folded = Array.from(text).map((ch) => foldText(ch)).join('');
+  if (folded.length !== text.length) {
+    const idx = foldText(text).indexOf(q);
+    return idx >= 0 ? [[0, text.length]] : [];
+  }
+  const out = [];
+  let from = 0;
+  while (from <= folded.length - q.length) {
+    const idx = folded.indexOf(q, from);
+    if (idx < 0) break;
+    out.push([idx, idx + q.length]);
+    from = idx + q.length;
+  }
+  return out;
 }

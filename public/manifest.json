@@ -1,18 +1,25 @@
 {
-  "name": "BH Chat",
-  "short_name": "BH Chat",
-  "description": "Chat de voz interactivo con dictado (voz a texto) y texto a voz instantáneo.",
+  "name": "BH Chat 2",
+  "short_name": "BH Chat 2",
+  "description": "Dicta, escribe para que se lea en voz alta y muestra tus mensajes en grande.",
   "start_url": "./",
   "scope": "./",
   "id": "./",
   "display": "standalone",
-  "display_override": ["standalone", "window-controls-overlay", "minimal-ui"],
-  "background_color": "#EFF1EC",
-  "theme_color": "#2F6B63",
+  "display_override": [
+    "standalone",
+    "window-controls-overlay",
+    "minimal-ui"
+  ],
+  "background_color": "#F3F1EA",
+  "theme_color": "#1F5C55",
   "orientation": "portrait-primary",
   "lang": "es",
   "dir": "ltr",
-  "categories": ["utilities", "productivity"],
+  "categories": [
+    "utilities",
+    "productivity"
+  ],
   "prefer_related_applications": false,
   "related_applications": [],
   "icons": [
